@@ -1,0 +1,213 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import type { PanelTelemetry, TvBootstrap, TvTelemetryPayload } from '@/shared/types';
+import GraphCard from '@/tv/components/GraphCard.vue';
+import TvTopbar from '@/tv/components/TvTopbar.vue';
+import { copyOrDownloadPanelPng } from '@/tv/utils/pngExport';
+
+const props = defineProps<{
+    bootstrap: TvBootstrap;
+}>();
+
+const activeRange = ref(props.bootstrap.defaultTimeframe || '3h');
+const customWindow = ref<{ from: number; to: number } | null>(null);
+const panels = ref<PanelTelemetry[]>([]);
+const isOffline = ref(false);
+const cursorHidden = ref(false);
+
+const contextMenu = ref<{ x: number; y: number; panel: PanelTelemetry } | null>(null);
+
+let refreshTimer: number | null = null;
+let cursorTimer: number | null = null;
+let carouselTimer: number | null = null;
+
+const gridClass = computed(() => {
+    const cols = props.bootstrap.layoutCols;
+    if (cols === 4) return 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4';
+    if (cols === 2) return 'grid-cols-1 md:grid-cols-2';
+    if (cols === 1) return 'grid-cols-1';
+    return 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3';
+});
+
+function buildFetchUrl(): string {
+    const url = new URL(props.bootstrap.dataUrl, window.location.origin);
+    url.searchParams.set('range', activeRange.value);
+    if (activeRange.value === 'custom' && customWindow.value) {
+        url.searchParams.set('from', String(customWindow.value.from));
+        url.searchParams.set('to', String(customWindow.value.to));
+    }
+    if (props.bootstrap.token) {
+        url.searchParams.set('token', props.bootstrap.token);
+    }
+
+    return url.toString();
+}
+
+async function fetchTelemetry(): Promise<void> {
+    try {
+        const res = await fetch(buildFetchUrl(), {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+        const payload = (await res.json()) as TvTelemetryPayload;
+        panels.value = payload.panels;
+        isOffline.value = false;
+    } catch {
+        // Keep last rendered graphs visible and mark trailing window as OFFLINE
+        isOffline.value = true;
+        const nowSec = Math.floor(Date.now() / 1000);
+        panels.value = panels.value.map((p) => {
+            const lastTs = p.timestamps[p.timestamps.length - 1] ?? nowSec;
+            const staleMins = Math.max(1, Math.round((nowSec - lastTs) / 60));
+            return {
+                ...p,
+                status: 'offline',
+                scaleColor: '#f59e0b',
+                staleMinutes: staleMins,
+                timestamps: nowSec > lastTs ? [...p.timestamps, nowSec] : p.timestamps,
+                inBps: p.inBps && nowSec > lastTs ? [...p.inBps, null] : p.inBps,
+                outBps: p.outBps && nowSec > lastTs ? [...p.outBps, null] : p.outBps,
+                overlaySeries: p.overlaySeries?.map((s) => ({
+                    ...s,
+                    values: nowSec > lastTs ? [...s.values, null] : s.values,
+                })),
+            };
+        });
+    }
+}
+
+function onSelectRange(range: string): void {
+    activeRange.value = range;
+    customWindow.value = null;
+    void fetchTelemetry();
+}
+
+function onSelectCustom(from: number, to: number): void {
+    activeRange.value = 'custom';
+    customWindow.value = { from, to };
+    void fetchTelemetry();
+}
+
+function openContextMenu(ev: MouseEvent, panel: PanelTelemetry): void {
+    contextMenu.value = {
+        x: Math.min(window.innerWidth - 200, ev.clientX),
+        y: Math.min(window.innerHeight - 90, ev.clientY),
+        panel,
+    };
+}
+
+async function handleExportPng(mode: 'copy' | 'save'): Promise<void> {
+    const target = contextMenu.value;
+    contextMenu.value = null;
+    if (!target) return;
+    await copyOrDownloadPanelPng(
+        target.panel,
+        activeRange.value,
+        props.bootstrap.theme,
+        props.bootstrap.timezone,
+        mode,
+    );
+}
+
+function bumpCursorIdle(): void {
+    cursorHidden.value = false;
+    if (cursorTimer !== null) window.clearTimeout(cursorTimer);
+    cursorTimer = window.setTimeout(() => {
+        cursorHidden.value = true;
+    }, 3500);
+}
+
+function closeContextMenu(): void {
+    contextMenu.value = null;
+}
+
+onMounted(() => {
+    void fetchTelemetry();
+    refreshTimer = window.setInterval(() => {
+        void fetchTelemetry();
+    }, Math.max(15, props.bootstrap.refreshSeconds) * 1000);
+
+    if (props.bootstrap.carouselEnabled && props.bootstrap.carouselSlides.length > 1) {
+        carouselTimer = window.setInterval(() => {
+            const slides = props.bootstrap.carouselSlides;
+            const curIdx = slides.findIndex((s) => s.slug === props.bootstrap.slug);
+            const nextSlide = slides[(curIdx + 1) % slides.length];
+            if (nextSlide) {
+                const nextUrl = new URL(`/grapher/tv/${nextSlide.slug}`, window.location.origin);
+                if (props.bootstrap.token) {
+                    nextUrl.searchParams.set('token', props.bootstrap.token);
+                }
+                window.location.href = nextUrl.toString();
+            }
+        }, Math.max(15, props.bootstrap.carouselIntervalSeconds) * 1000);
+    }
+
+    window.addEventListener('mousemove', bumpCursorIdle);
+    window.addEventListener('click', closeContextMenu);
+});
+
+onBeforeUnmount(() => {
+    if (refreshTimer !== null) window.clearInterval(refreshTimer);
+    if (cursorTimer !== null) window.clearTimeout(cursorTimer);
+    if (carouselTimer !== null) window.clearInterval(carouselTimer);
+    window.removeEventListener('mousemove', bumpCursorIdle);
+    window.removeEventListener('click', closeContextMenu);
+});
+</script>
+
+<template>
+    <div
+        class="min-h-screen bg-[var(--lg-bg)] text-[var(--lg-fg)] p-3 md:p-4"
+        :class="[{ 'lg-light': bootstrap.theme === 'light' }, { 'cursor-none': cursorHidden }]"
+    >
+        <div class="rounded-xl border border-[var(--lg-border)] bg-[var(--lg-content)] shadow-sm">
+            <TvTopbar
+                :title="bootstrap.title"
+                :active-range="activeRange"
+                :timezone="bootstrap.timezone"
+                :is-offline="isOffline"
+                @select-range="onSelectRange"
+                @select-custom="onSelectCustom"
+            />
+
+            <div class="p-3 grid gap-3" :class="gridClass">
+                <GraphCard
+                    v-for="(panel, idx) in panels"
+                    :key="panel.id ?? idx"
+                    :panel="panel"
+                    :range-label="activeRange"
+                    :theme="bootstrap.theme"
+                    :timezone="bootstrap.timezone"
+                    @contextmenu="openContextMenu"
+                />
+            </div>
+        </div>
+
+        <div
+            v-if="contextMenu"
+            class="fixed z-50 min-w-[180px] rounded-lg border border-[var(--lg-border)] bg-[var(--lg-card)] p-1 shadow-lg text-xs"
+            :style="{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }"
+            @click.stop
+        >
+            <button
+                type="button"
+                class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--lg-accent)] text-[var(--lg-fg)] flex items-center justify-between gap-3"
+                @click="handleExportPng('copy')"
+            >
+                <span>Copy Graph (.png)</span>
+                <span class="text-[var(--lg-muted)]">PNG</span>
+            </button>
+            <button
+                type="button"
+                class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--lg-accent)] text-[var(--lg-fg)] flex items-center justify-between gap-3"
+                @click="handleExportPng('save')"
+            >
+                <span>Save Graph (.png)</span>
+                <span class="text-[var(--lg-muted)]">↓</span>
+            </button>
+        </div>
+    </div>
+</template>

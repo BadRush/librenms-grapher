@@ -1,0 +1,32 @@
+{
+    "name": "@badrush/librenms-grapher",
+    "version": "0.1.0",
+    "private": true,
+    "license": "MIT",
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "typecheck": "vue-tsc --noEmit",
+        "test": "vitest run",
+        "test:watch": "vitest",
+        "e2e": "playwright test"
+    },
+    "dependencies": {
+        "uplot": "^1.6.31",
+        "vue": "^3.5.13"
+    },
+    "devDependencies": {
+        "@playwright/test": "^1.49.0",
+        "@tailwindcss/vite": "^4.1.0",
+        "@types/node": "^22.13.0",
+        "@vitejs/plugin-vue": "^5.2.1",
+        "@vue/test-utils": "^2.4.6",
+        "jsdom": "^25.0.1",
+        "tailwindcss": "^4.1.0",
+        "typescript": "^5.7.3",
+        "vite": "^6.1.0",
+        "vitest": "^3.0.5",
+        "vue-tsc": "^2.2.0"
+    }
+}

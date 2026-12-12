@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+use BadRush\Grapher\Http\Controllers\BundleController;
+use BadRush\Grapher\Http\Controllers\DashboardController;
+use BadRush\Grapher\Http\Controllers\LookupController;
+use BadRush\Grapher\Http\Controllers\TvController;
+use BadRush\Grapher\Http\Middleware\TvTokenOrAuth;
+use Illuminate\Support\Facades\Route;
+
+// Pre-built Vite bundle served from package dist/ (no vendor:publish needed)
+Route::get('/grapher/assets/{path}', [BundleController::class, 'show'])
+    ->where('path', '.*')
+    ->name('grapher.bundle');
+
+// Authenticated Builder & Management routes
+Route::middleware(['web', 'auth'])->prefix('grapher')->name('grapher.')->group(function (): void {
+    Route::get('/', [DashboardController::class, 'index'])->name('index');
+    Route::get('/dashboards/{dashboard:slug}/edit', [DashboardController::class, 'edit'])->name('edit');
+
+    Route::prefix('api')->name('api.')->group(function (): void {
+        Route::get('/dashboards', [DashboardController::class, 'apiIndex'])->name('dashboards.index');
+        Route::post('/dashboards', [DashboardController::class, 'apiStore'])->name('dashboards.store');
+        Route::post('/dashboards/import-json', [DashboardController::class, 'apiImportJson'])->name('dashboards.import-json');
+        Route::get('/dashboards/{dashboard:slug}', [DashboardController::class, 'apiShow'])->name('dashboards.show');
+        Route::put('/dashboards/{dashboard:slug}', [DashboardController::class, 'apiUpdate'])->name('dashboards.update');
+        Route::delete('/dashboards/{dashboard:slug}', [DashboardController::class, 'apiDestroy'])->name('dashboards.destroy');
+        Route::post('/dashboards/{dashboard:slug}/duplicate', [DashboardController::class, 'apiDuplicate'])->name('dashboards.duplicate');
+        Route::get('/dashboards/{dashboard:slug}/export', [DashboardController::class, 'apiExport'])->name('dashboards.export');
+        Route::post('/dashboards/{dashboard:slug}/token/rotate', [DashboardController::class, 'apiRotateToken'])->name('dashboards.token.rotate');
+        Route::delete('/dashboards/{dashboard:slug}/token', [DashboardController::class, 'apiRevokeToken'])->name('dashboards.token.revoke');
+
+        Route::get('/lookup/ports', [LookupController::class, 'ports'])
+            ->middleware('throttle:60,1')
+            ->name('lookup.ports');
+    });
+});
+
+// Dual-Auth TV Display & Telemetry API (LibreNMS auth OR revocable TV Display Token)
+Route::middleware(['web', TvTokenOrAuth::class])->prefix('grapher')->name('grapher.')->group(function (): void {
+    Route::get('/tv/{dashboard:slug}', [TvController::class, 'show'])->name('tv');
+    Route::get('/api/tv/{dashboard:slug}/data', [TvController::class, 'data'])
+        ->middleware('throttle:120,1')
+        ->name('api.tv.data');
+});

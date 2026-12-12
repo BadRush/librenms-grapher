@@ -1,0 +1,14 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'timezone' => env('GRAPHER_TIMEZONE', 'Asia/Jakarta'),
+    'rrd_dir' => env('GRAPHER_RRD_DIR'),
+    'rrdtool' => env('GRAPHER_RRDTOOL', 'rrdtool'),
+    'rrdcached' => env('GRAPHER_RRDCACHED'),
+    'vite_dev_server' => env('GRAPHER_VITE_DEV_SERVER'),
+    'cache_ttl_seconds' => (int) env('GRAPHER_CACHE_TTL_SECONDS', 15),
+    'staleness_seconds' => (int) env('GRAPHER_STALENESS_SECONDS', 360),
+    'max_custom_days' => (int) env('GRAPHER_MAX_CUSTOM_DAYS', 31),
+];

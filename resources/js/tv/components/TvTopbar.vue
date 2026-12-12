@@ -1,0 +1,187 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { formatLiveClock } from '@/shared/format';
+
+const props = defineProps<{
+    title: string;
+    activeRange: string;
+    timezone: string;
+    isOffline: boolean;
+}>();
+
+const emit = defineEmits<{
+    selectRange: [range: string];
+    selectCustom: [from: number, to: number];
+}>();
+
+const quickRanges = ['15m', '1h', '3h'];
+const moreRanges = ['6h', '12h', '24h', '48h', '7d'];
+
+const menuOpen = ref(false);
+const customOpen = ref(false);
+const customFrom = ref('');
+const customTo = ref('');
+const clockText = ref('');
+let clockTimer: number | null = null;
+
+const isMoreActive = computed(() => !quickRanges.includes(props.activeRange));
+const moreLabel = computed(() =>
+    isMoreActive.value ? (props.activeRange === 'custom' ? 'Custom' : props.activeRange) : 'Custom',
+);
+
+function updateClock(): void {
+    clockText.value = formatLiveClock(new Date(), props.timezone);
+}
+
+function chooseQuick(range: string): void {
+    menuOpen.value = false;
+    customOpen.value = false;
+    emit('selectRange', range);
+}
+
+function chooseMore(range: string): void {
+    menuOpen.value = false;
+    if (range === 'custom') {
+        const now = new Date();
+        const past = new Date(now.getTime() - 8 * 3600 * 1000);
+        customTo.value = now.toISOString().slice(0, 16);
+        customFrom.value = past.toISOString().slice(0, 16);
+        customOpen.value = true;
+        return;
+    }
+    customOpen.value = false;
+    emit('selectRange', range);
+}
+
+function applyCustom(): void {
+    const f = Math.floor(new Date(customFrom.value).getTime() / 1000);
+    const t = Math.floor(new Date(customTo.value).getTime() / 1000);
+    if (!Number.isNaN(f) && !Number.isNaN(t) && t > f) {
+        customOpen.value = false;
+        emit('selectCustom', f, t);
+    }
+}
+
+function closeAll(): void {
+    menuOpen.value = false;
+    customOpen.value = false;
+}
+
+onMounted(() => {
+    updateClock();
+    clockTimer = window.setInterval(updateClock, 1000);
+    window.addEventListener('click', closeAll);
+});
+
+onBeforeUnmount(() => {
+    if (clockTimer !== null) {
+        window.clearInterval(clockTimer);
+    }
+    window.removeEventListener('click', closeAll);
+});
+</script>
+
+<template>
+    <header class="relative rounded-t-xl flex items-center justify-between gap-4 px-4 py-2.5 border-b border-[var(--lg-border)] bg-[var(--lg-card)]">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <h1 class="text-sm font-semibold tracking-tight text-[var(--lg-fg)] truncate">{{ title }}</h1>
+            <span v-if="isOffline" class="text-xs font-semibold text-amber-500 shrink-0">OFFLINE</span>
+        </div>
+
+        <div class="relative flex items-center gap-1.5 shrink-0" @click.stop>
+            <div class="inline-flex items-center rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] p-0.5 tabular-nums">
+                <button
+                    v-for="r in quickRanges"
+                    :key="r"
+                    type="button"
+                    class="px-2.5 py-0.5 rounded text-xs transition-colors"
+                    :class="activeRange === r
+                        ? 'font-semibold bg-[var(--lg-primary)] text-[var(--lg-primary-fg)]'
+                        : 'text-[var(--lg-muted)] hover:text-[var(--lg-fg)]'"
+                    @click="chooseQuick(r)"
+                >
+                    {{ r }}
+                </button>
+                <button
+                    type="button"
+                    class="px-2.5 py-0.5 rounded text-xs inline-flex items-center gap-1 transition-colors"
+                    :class="isMoreActive
+                        ? 'font-semibold bg-[var(--lg-primary)] text-[var(--lg-primary-fg)]'
+                        : 'text-[var(--lg-muted)] hover:text-[var(--lg-fg)]'"
+                    @click="customOpen = false; menuOpen = !menuOpen"
+                >
+                    <span>{{ moreLabel }}</span>
+                    <span>▾</span>
+                </button>
+            </div>
+
+            <div
+                v-if="menuOpen"
+                class="absolute top-full right-0 mt-1.5 z-50 w-40 rounded-lg border border-[var(--lg-border)] bg-[var(--lg-card)] p-1 shadow-lg text-xs"
+            >
+                <button
+                    v-for="r in moreRanges"
+                    :key="r"
+                    type="button"
+                    class="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--lg-accent)] text-[var(--lg-fg)]"
+                    :class="{ 'bg-[var(--lg-accent)] font-semibold': activeRange === r }"
+                    @click="chooseMore(r)"
+                >
+                    {{ r }}
+                </button>
+                <div class="my-1 border-t border-[var(--lg-border)]"></div>
+                <button
+                    type="button"
+                    class="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--lg-accent)] text-[var(--lg-fg)]"
+                    :class="{ 'bg-[var(--lg-accent)] font-semibold': activeRange === 'custom' }"
+                    @click="chooseMore('custom')"
+                >
+                    Custom Range…
+                </button>
+            </div>
+
+            <div
+                v-if="customOpen"
+                class="absolute top-full right-0 mt-1.5 z-50 w-72 rounded-lg border border-[var(--lg-border)] bg-[var(--lg-card)] p-3 shadow-lg space-y-2.5 text-xs"
+            >
+                <div class="font-semibold text-[var(--lg-fg)]">Custom Time Range</div>
+                <label class="block space-y-1">
+                    <span class="text-[var(--lg-muted)] block">From</span>
+                    <input
+                        v-model="customFrom"
+                        type="datetime-local"
+                        class="w-full rounded border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1 text-xs tabular-nums text-[var(--lg-fg)]"
+                    />
+                </label>
+                <label class="block space-y-1">
+                    <span class="text-[var(--lg-muted)] block">To</span>
+                    <input
+                        v-model="customTo"
+                        type="datetime-local"
+                        class="w-full rounded border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1 text-xs tabular-nums text-[var(--lg-fg)]"
+                    />
+                </label>
+                <div class="flex items-center justify-end gap-2 pt-1">
+                    <button
+                        type="button"
+                        class="px-2.5 py-1 rounded border border-[var(--lg-border)] text-xs text-[var(--lg-fg)]"
+                        @click="customOpen = false"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        class="px-2.5 py-1 rounded bg-[var(--lg-primary)] text-[var(--lg-primary-fg)] text-xs font-medium"
+                        @click="applyCustom"
+                    >
+                        Apply
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0 text-xs tabular-nums text-[var(--lg-muted)]">
+            <span>{{ clockText }}</span>
+        </div>
+    </header>
+</template>

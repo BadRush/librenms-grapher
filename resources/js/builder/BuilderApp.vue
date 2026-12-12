@@ -1,0 +1,432 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import type { BuilderBootstrap, DashboardDef, PanelDef } from '@/shared/types';
+import PanelInspector from '@/builder/components/PanelInspector.vue';
+
+const props = defineProps<{
+    bootstrap: BuilderBootstrap;
+}>();
+
+function createBlankDashboard(): DashboardDef {
+    return {
+        slug: 'new-noc-display',
+        title: 'Upstream & IIX — Core NOC',
+        layoutCols: 3,
+        defaultTimeframe: '3h',
+        refreshSeconds: 60,
+        theme: 'dark',
+        carouselEnabled: false,
+        carouselIntervalSeconds: 60,
+        tvTokenEnabled: false,
+        scales: props.bootstrap.defaultScales,
+        panels: [
+            {
+                id: null,
+                title: 'Border-1',
+                type: 'single',
+                portIds: [1],
+                overlayMetric: 'in',
+                capacity: { source: 'ifSpeed', bps: 10_000_000_000, inBps: 10_000_000_000, outBps: 10_000_000_000 },
+                scaleName: 'Clean',
+                yAxisMode: 'auto',
+                show95th: true,
+                colSpan: 1,
+            },
+        ],
+    };
+}
+
+const dashboards = ref<DashboardDef[]>(
+    props.bootstrap.dashboards.length > 0 ? props.bootstrap.dashboards : [createBlankDashboard()],
+);
+const activeIndex = ref<number>(
+    Math.max(
+        0,
+        dashboards.value.findIndex((d) => d.slug === props.bootstrap.activeSlug),
+    ),
+);
+const selectedPanelIdx = ref(0);
+const saving = ref(false);
+const statusMsg = ref('');
+const tvTokenPlain = ref<string | null>(null);
+const jsonModal = ref<{ mode: 'export' | 'import'; text: string } | null>(null);
+
+const activeDashboard = computed(() => dashboards.value[activeIndex.value] ?? dashboards.value[0]!);
+const selectedPanel = computed(() => activeDashboard.value.panels[selectedPanelIdx.value] ?? null);
+
+function csrfToken(): string {
+    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+}
+
+function setStatus(msg: string): void {
+    statusMsg.value = msg;
+    window.setTimeout(() => {
+        if (statusMsg.value === msg) statusMsg.value = '';
+    }, 3000);
+}
+
+async function saveDashboard(): Promise<void> {
+    saving.value = true;
+    try {
+        const dash = activeDashboard.value;
+        const isNew = !dash.id;
+        const url = isNew
+            ? `${props.bootstrap.routes.apiBase}/dashboards`
+            : `${props.bootstrap.routes.apiBase}/dashboards/${dash.slug}`;
+        const res = await fetch(url, {
+            method: isNew ? 'POST' : 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify(dash),
+        });
+        const json = (await res.json()) as { dashboard?: DashboardDef; message?: string };
+        if (!res.ok || !json.dashboard) {
+            setStatus(json.message ?? `Save failed (${res.status})`);
+            return;
+        }
+        dashboards.value[activeIndex.value] = json.dashboard;
+        setStatus('Saved');
+    } finally {
+        saving.value = false;
+    }
+}
+
+function addNewDashboard(): void {
+    dashboards.value.push(createBlankDashboard());
+    activeIndex.value = dashboards.value.length - 1;
+    selectedPanelIdx.value = 0;
+    tvTokenPlain.value = null;
+}
+
+function addPanel(): void {
+    activeDashboard.value.panels.push({
+        id: null,
+        title: `Link ${activeDashboard.value.panels.length + 1}`,
+        type: 'single',
+        portIds: [],
+        overlayMetric: 'in',
+        capacity: { source: 'ifSpeed', bps: 10_000_000_000, inBps: 10_000_000_000, outBps: 10_000_000_000 },
+        scaleName: 'Clean',
+        yAxisMode: 'auto',
+        show95th: true,
+        colSpan: 1,
+    });
+    selectedPanelIdx.value = activeDashboard.value.panels.length - 1;
+}
+
+function movePanel(idx: number, dir: -1 | 1): void {
+    const arr = activeDashboard.value.panels;
+    const target = idx + dir;
+    if (target < 0 || target >= arr.length) return;
+    const tmp = arr[idx]!;
+    arr[idx] = arr[target]!;
+    arr[target] = tmp;
+    selectedPanelIdx.value = target;
+}
+
+function removePanel(idx: number): void {
+    activeDashboard.value.panels.splice(idx, 1);
+    selectedPanelIdx.value = Math.max(0, Math.min(selectedPanelIdx.value, activeDashboard.value.panels.length - 1));
+}
+
+function updateSelectedPanel(updated: PanelDef): void {
+    activeDashboard.value.panels[selectedPanelIdx.value] = updated;
+}
+
+async function rotateTvToken(): Promise<void> {
+    const dash = activeDashboard.value;
+    if (!dash.id) {
+        setStatus('Save dashboard first before generating a TV token.');
+        return;
+    }
+    const res = await fetch(`${props.bootstrap.routes.apiBase}/dashboards/${dash.slug}/token/rotate`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+        credentials: 'same-origin',
+    });
+    if (!res.ok) return;
+    const json = (await res.json()) as { tvTokenEnabled: boolean; token: string; tvUrl: string };
+    dash.tvTokenEnabled = json.tvTokenEnabled;
+    tvTokenPlain.value = json.tvUrl;
+    setStatus('TV Display Token rotated');
+}
+
+async function revokeTvToken(): Promise<void> {
+    const dash = activeDashboard.value;
+    if (!dash.id) return;
+    const res = await fetch(`${props.bootstrap.routes.apiBase}/dashboards/${dash.slug}/token`, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+        credentials: 'same-origin',
+    });
+    if (!res.ok) return;
+    dash.tvTokenEnabled = false;
+    tvTokenPlain.value = null;
+    setStatus('TV Display Token revoked');
+}
+
+function openExportJson(): void {
+    jsonModal.value = {
+        mode: 'export',
+        text: JSON.stringify(activeDashboard.value, null, 2),
+    };
+}
+
+async function applyImportJson(): Promise<void> {
+    if (!jsonModal.value) return;
+    try {
+        const parsed = JSON.parse(jsonModal.value.text) as DashboardDef;
+        const res = await fetch(`${props.bootstrap.routes.apiBase}/dashboards/import-json`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify(parsed),
+        });
+        const json = (await res.json()) as { dashboard?: DashboardDef; message?: string };
+        if (!res.ok || !json.dashboard) {
+            setStatus(json.message ?? 'Import failed');
+            return;
+        }
+        dashboards.value.push(json.dashboard);
+        activeIndex.value = dashboards.value.length - 1;
+        jsonModal.value = null;
+        setStatus('Imported JSON');
+    } catch {
+        setStatus('Invalid JSON');
+    }
+}
+</script>
+
+<template>
+    <div class="min-h-screen bg-[var(--lg-bg)] text-[var(--lg-fg)] p-4 md:p-5">
+        <div class="max-w-[1600px] mx-auto space-y-4">
+            <header class="rounded-xl border border-[var(--lg-border)] bg-[var(--lg-card)] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <h1 class="text-sm font-semibold">LibreNMS Grapher — Builder</h1>
+                    <span v-if="statusMsg" class="text-xs font-medium text-green-500">{{ statusMsg }}</span>
+                </div>
+                <div class="flex items-center gap-2 text-xs">
+                    <a
+                        v-if="activeDashboard.id"
+                        :href="`${bootstrap.routes.tvBase}/${activeDashboard.slug}`"
+                        target="_blank"
+                        rel="noopener"
+                        class="px-3 py-1.5 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] hover:bg-[var(--lg-accent)] font-medium"
+                    >
+                        Open TV Display
+                    </a>
+                    <button
+                        v-if="bootstrap.canEdit"
+                        type="button"
+                        :disabled="saving"
+                        class="px-3 py-1.5 rounded-md bg-[var(--lg-primary)] text-[var(--lg-primary-fg)] font-medium disabled:opacity-60"
+                        @click="saveDashboard"
+                    >
+                        {{ saving ? 'Saving…' : 'Save Dashboard' }}
+                    </button>
+                </div>
+            </header>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <!-- Left Column: Profiles & Display Settings -->
+                <aside class="lg:col-span-3 space-y-4">
+                    <section class="rounded-xl border border-[var(--lg-border)] bg-[var(--lg-card)] p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-sm font-semibold">Dashboards</h2>
+                            <button
+                                v-if="bootstrap.canEdit"
+                                type="button"
+                                class="px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--lg-primary)] text-[var(--lg-primary-fg)]"
+                                @click="addNewDashboard"
+                            >
+                                + New
+                            </button>
+                        </div>
+                        <div class="space-y-1.5">
+                            <button
+                                v-for="(d, idx) in dashboards"
+                                :key="d.slug + idx"
+                                type="button"
+                                class="w-full text-left px-3 py-2 rounded-lg border text-xs font-medium flex items-center justify-between"
+                                :class="idx === activeIndex
+                                    ? 'border-[var(--lg-primary)] bg-[var(--lg-accent)]'
+                                    : 'border-[var(--lg-border)] bg-[var(--lg-bg)] hover:border-[var(--lg-primary)]'"
+                                @click="activeIndex = idx; selectedPanelIdx = 0; tvTokenPlain = null"
+                            >
+                                <span class="truncate">{{ d.title }}</span>
+                                <span class="text-[var(--lg-muted)] tabular-nums shrink-0">{{ d.panels.length }} panels</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <section class="rounded-xl border border-[var(--lg-border)] bg-[var(--lg-card)] p-4 space-y-3 text-xs">
+                        <h2 class="text-sm font-semibold">Display Settings</h2>
+                        <label class="block space-y-1">
+                            <span class="text-[var(--lg-muted)] block">Dashboard Title</span>
+                            <input
+                                v-model="activeDashboard.title"
+                                type="text"
+                                class="w-full rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2.5 py-1.5 text-xs"
+                            />
+                        </label>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <label class="space-y-1">
+                                <span class="text-[var(--lg-muted)] block">Default Range</span>
+                                <select v-model="activeDashboard.defaultTimeframe" class="w-full rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1.5 text-xs">
+                                    <option value="15m">15m</option>
+                                    <option value="1h">1h</option>
+                                    <option value="3h">3h</option>
+                                    <option value="6h">6h</option>
+                                    <option value="12h">12h</option>
+                                    <option value="24h">24h</option>
+                                    <option value="48h">48h</option>
+                                    <option value="7d">7d</option>
+                                </select>
+                            </label>
+                            <label class="space-y-1">
+                                <span class="text-[var(--lg-muted)] block">Refresh</span>
+                                <select v-model.number="activeDashboard.refreshSeconds" class="w-full rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1.5 text-xs">
+                                    <option :value="30">30s</option>
+                                    <option :value="60">60s</option>
+                                    <option :value="120">120s</option>
+                                    <option :value="300">300s</option>
+                                </select>
+                            </label>
+                            <label class="space-y-1">
+                                <span class="text-[var(--lg-muted)] block">Grid Columns</span>
+                                <select v-model.number="activeDashboard.layoutCols" class="w-full rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1.5 text-xs">
+                                    <option :value="1">1 Column</option>
+                                    <option :value="2">2 Columns</option>
+                                    <option :value="3">3 Columns</option>
+                                    <option :value="4">4 Columns</option>
+                                </select>
+                            </label>
+                            <label class="space-y-1">
+                                <span class="text-[var(--lg-muted)] block">Theme</span>
+                                <select v-model="activeDashboard.theme" class="w-full rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1.5 text-xs">
+                                    <option value="dark">Dark NOC</option>
+                                    <option value="light">Light LibreNMS</option>
+                                </select>
+                            </label>
+                        </div>
+
+                        <div class="pt-2 border-t border-[var(--lg-border)] flex items-center justify-between">
+                            <span>Auto-Carousel</span>
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                                <input v-model="activeDashboard.carouselEnabled" type="checkbox" />
+                                <span>{{ activeDashboard.carouselEnabled ? 'ON' : 'OFF (Pinned)' }}</span>
+                            </label>
+                        </div>
+
+                        <div class="pt-2 border-t border-[var(--lg-border)] space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="font-medium">TV Display Token (Read-Only URL)</span>
+                                <span class="text-[var(--lg-muted)]">{{ activeDashboard.tvTokenEnabled ? 'Enabled' : 'Disabled' }}</span>
+                            </div>
+                            <input
+                                type="text"
+                                readonly
+                                :value="tvTokenPlain ?? (activeDashboard.tvTokenEnabled ? `${bootstrap.routes.tvBase}/${activeDashboard.slug}?token=••••` : `${bootstrap.routes.tvBase}/${activeDashboard.slug}`)"
+                                class="w-full rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1.5 text-xs tabular-nums text-[var(--lg-muted)]"
+                            />
+                            <div class="flex items-center gap-2">
+                                <button type="button" class="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] hover:bg-[var(--lg-accent)] text-xs" @click="rotateTvToken">
+                                    Rotate Token
+                                </button>
+                                <button v-if="activeDashboard.tvTokenEnabled" type="button" class="px-2.5 py-1.5 rounded-md border border-red-500/40 text-red-400 hover:bg-red-500/10 text-xs" @click="revokeTvToken">
+                                    Revoke
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="pt-2 border-t border-[var(--lg-border)] flex items-center gap-2">
+                            <button type="button" class="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] hover:bg-[var(--lg-accent)] text-xs font-medium" @click="openExportJson">
+                                Export JSON
+                            </button>
+                            <button type="button" class="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] hover:bg-[var(--lg-accent)] text-xs font-medium" @click="jsonModal = { mode: 'import', text: '' }">
+                                Import JSON
+                            </button>
+                        </div>
+                    </section>
+                </aside>
+
+                <!-- Middle Column: Panels List -->
+                <section class="lg:col-span-4 rounded-xl border border-[var(--lg-border)] bg-[var(--lg-card)] p-4 flex flex-col gap-3">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-semibold">Grid Panels</h2>
+                        <button
+                            v-if="bootstrap.canEdit"
+                            type="button"
+                            class="px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--lg-primary)] text-[var(--lg-primary-fg)]"
+                            @click="addPanel"
+                        >
+                            + Add Panel
+                        </button>
+                    </div>
+                    <div class="space-y-2">
+                        <div
+                            v-for="(p, idx) in activeDashboard.panels"
+                            :key="idx"
+                            class="rounded-lg border px-3 py-2 flex items-center justify-between gap-2 cursor-pointer text-xs"
+                            :class="idx === selectedPanelIdx
+                                ? 'border-[var(--lg-primary)] bg-[var(--lg-accent)]'
+                                : 'border-[var(--lg-border)] bg-[var(--lg-bg)] hover:border-[var(--lg-primary)]'"
+                            @click="selectedPanelIdx = idx"
+                        >
+                            <div class="min-w-0">
+                                <div class="font-medium truncate">{{ idx + 1 }}. {{ p.title }}</div>
+                                <div class="text-[var(--lg-muted)] tabular-nums">
+                                    {{ p.type }} · {{ p.portIds.length }} port(s) · {{ p.scaleName }}
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0" @click.stop>
+                                <button type="button" class="px-1.5 py-0.5 rounded border border-[var(--lg-border)]" @click="movePanel(idx, -1)">↑</button>
+                                <button type="button" class="px-1.5 py-0.5 rounded border border-[var(--lg-border)]" @click="movePanel(idx, 1)">↓</button>
+                                <button type="button" class="px-1.5 py-0.5 rounded border border-[var(--lg-border)] text-red-400" @click="removePanel(idx)">×</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Right Column: Inspector -->
+                <div class="lg:col-span-5">
+                    <PanelInspector
+                        v-if="selectedPanel"
+                        :panel="selectedPanel"
+                        :scales="activeDashboard.scales"
+                        @update="updateSelectedPanel"
+                    />
+                </div>
+            </div>
+        </div>
+
+        <!-- JSON Export / Import Modal -->
+        <div v-if="jsonModal" class="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+            <div class="w-full max-w-xl rounded-xl border border-[var(--lg-border)] bg-[var(--lg-card)] p-4 space-y-3 shadow-lg">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-semibold">{{ jsonModal.mode === 'export' ? 'Export Dashboard JSON' : 'Import Dashboard JSON' }}</h3>
+                    <button type="button" class="text-xs px-2 py-1 rounded border border-[var(--lg-border)]" @click="jsonModal = null">Close</button>
+                </div>
+                <textarea
+                    v-model="jsonModal.text"
+                    :readonly="jsonModal.mode === 'export'"
+                    rows="14"
+                    class="w-full text-xs font-mono bg-[var(--lg-bg)] border border-[var(--lg-border)] rounded-lg p-3 tabular-nums"
+                ></textarea>
+                <div v-if="jsonModal.mode === 'import'" class="flex justify-end">
+                    <button type="button" class="px-3 py-1.5 rounded-md bg-[var(--lg-primary)] text-[var(--lg-primary-fg)] text-xs font-medium" @click="applyImportJson">
+                        Import
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>

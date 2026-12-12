@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BadRush\Grapher\Tests\Feature;
+
+use BadRush\Grapher\Tests\TestCase;
+use Illuminate\Support\Facades\DB;
+
+final class DashboardApiTest extends TestCase
+{
+    public function test_admin_can_create_update_duplicate_export_and_delete_dashboard(): void
+    {
+        $admin = $this->makeUser('Admin', ['admin']);
+
+        $create = $this->actingAs($admin)->postJson('/grapher/api/dashboards', [
+            'title' => 'Upstream & IIX',
+            'layoutCols' => 3,
+            'defaultTimeframe' => '3h',
+            'refreshSeconds' => 60,
+            'carouselEnabled' => false,
+            'panels' => [
+                [
+                    'title' => 'Border-1 Indosat',
+                    'type' => 'single',
+                    'portIds' => [101],
+                    'capacity' => ['source' => 'manual', 'bps' => 10_000_000_000],
+                    'scaleName' => 'Clean',
+                ],
+            ],
+        ]);
+
+        $create->assertCreated()
+            ->assertJsonPath('dashboard.slug', 'upstream-iix')
+            ->assertJsonPath('dashboard.defaultTimeframe', '3h')
+            ->assertJsonPath('dashboard.panels.0.capacity.inBps', 10_000_000_000)
+            ->assertJsonPath('dashboard.panels.0.capacity.outBps', 10_000_000_000);
+
+        $update = $this->actingAs($admin)->putJson('/grapher/api/dashboards/upstream-iix', [
+            'title' => 'Upstream & IIX Core',
+            'layoutCols' => 3,
+            'defaultTimeframe' => '3h',
+            'panels' => [
+                [
+                    'title' => 'Total Upstream',
+                    'type' => 'aggregate',
+                    'portIds' => [101, 102],
+                    'capacity' => ['source' => 'ifSpeed'],
+                    'scaleName' => 'Clean',
+                ],
+            ],
+        ]);
+
+        $update->assertOk()
+            ->assertJsonPath('dashboard.title', 'Upstream & IIX Core')
+            ->assertJsonPath('dashboard.panels.0.type', 'aggregate');
+
+        $dup = $this->actingAs($admin)->postJson('/grapher/api/dashboards/upstream-iix/duplicate');
+        $dup->assertCreated()->assertJsonPath('dashboard.slug', 'upstream-iix-copy');
+
+        $export = $this->actingAs($admin)->getJson('/grapher/api/dashboards/upstream-iix/export');
+        $export->assertOk()->assertJsonPath('plugin', 'badrush/librenms-grapher');
+
+        $this->actingAs($admin)->deleteJson('/grapher/api/dashboards/upstream-iix-copy')
+            ->assertOk()
+            ->assertJsonPath('deleted', true);
+    }
+
+    public function test_non_editor_cannot_create_dashboard(): void
+    {
+        $viewer = $this->makeUser('Viewer', ['user']);
+
+        $this->actingAs($viewer)->postJson('/grapher/api/dashboards', [
+            'title' => 'Unauthorized',
+            'panels' => [['title' => 'P1', 'type' => 'single', 'portIds' => [1]]],
+        ])->assertForbidden();
+    }
+
+    public function test_lookup_ports_filters_by_hostname_ifname_and_ifalias(): void
+    {
+        $admin = $this->makeUser('Admin', ['admin']);
+
+        $devId = DB::table('devices')->insertGetId([
+            'hostname' => 'rtr-border1',
+            'sysName' => 'rtr-border1',
+            'status' => 1,
+        ]);
+        DB::table('ports')->insert([
+            'device_id' => $devId,
+            'ifName' => 'xe-0/0/0',
+            'ifDescr' => 'xe-0/0/0',
+            'ifAlias' => 'TRANSIT: Indosat Global',
+            'ifSpeed' => 10_000_000_000,
+            'ifOperStatus' => 'up',
+        ]);
+
+        $this->actingAs($admin)
+            ->getJson('/grapher/api/lookup/ports?q=Indosat')
+            ->assertOk()
+            ->assertJsonCount(1, 'ports')
+            ->assertJsonPath('ports.0.hostname', 'rtr-border1');
+    }
+}

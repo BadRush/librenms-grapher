@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+:root {
+    --lg-bg: #0b0f19;
+    --lg-content: #0f1623;
+    --lg-card: #131b2b;
+    --lg-sidebar: #0e1420;
+    --lg-border: #1e293b;
+    --lg-fg: #f8fafc;
+    --lg-muted: #94a3b8;
+    --lg-primary: #2563eb;
+    --lg-primary-fg: #ffffff;
+    --lg-accent: #1e293b;
+}
+
+.lg-light {
+    --lg-bg: #f1f5f9;
+    --lg-content: #f8fafc;
+    --lg-card: #ffffff;
+    --lg-sidebar: #ffffff;
+    --lg-border: #cbd5e1;
+    --lg-fg: #0f172a;
+    --lg-muted: #475569;
+    --lg-primary: #2563eb;
+    --lg-primary-fg: #ffffff;
+    --lg-accent: #e2e8f0;
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+.uplot .u-wrap {
+    width: 100% !important;
+}

@@ -1,0 +1,73 @@
+{
+    "name": "badrush/librenms-grapher",
+    "description": "Clean NOC TV traffic dashboard and custom graph builder plugin for LibreNMS (v2 package).",
+    "type": "library",
+    "license": "MIT",
+    "homepage": "https://github.com/BadRush/librenms-grapher",
+    "support": {
+        "issues": "https://github.com/BadRush/librenms-grapher/issues",
+        "source": "https://github.com/BadRush/librenms-grapher"
+    },
+    "keywords": [
+        "librenms",
+        "librenms-plugin",
+        "grapher",
+        "noc",
+        "traffic",
+        "rrd",
+        "monitoring"
+    ],
+    "authors": [
+        {
+            "name": "BadRush",
+            "email": "anamb4drus@gmail.com",
+            "homepage": "https://github.com/BadRush"
+        }
+    ],
+    "require": {
+        "php": "^8.4",
+        "ext-json": "*",
+        "illuminate/console": "^12.0|^13.0",
+        "illuminate/contracts": "^12.0|^13.0",
+        "illuminate/database": "^12.0|^13.0",
+        "illuminate/http": "^12.0|^13.0",
+        "illuminate/routing": "^12.0|^13.0",
+        "illuminate/support": "^12.0|^13.0",
+        "librenms/plugin-interfaces": "^1.0",
+        "symfony/process": "^7.0|^8.0"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.20",
+        "orchestra/testbench": "^10.0|^11.0",
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^11.5|^12.0|^13.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "BadRush\\Grapher\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "BadRush\\Grapher\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "BadRush\\Grapher\\GrapherServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "analyse": "phpstan analyse --memory-limit=512M",
+        "lint": "pint --test",
+        "format": "pint"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

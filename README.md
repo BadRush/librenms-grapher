@@ -1,19 +1,90 @@
-# LibreNMS Grapher (`badrush/librenms-grapher`)
+# LibreNMS Grapher — Custom NOC TV Traffic Dashboard Plugin
 
-Clean NOC TV traffic dashboard and custom graph builder plugin for **LibreNMS 26.x+**.
+[![PHP Version](https://img.shields.io/badge/PHP-%5E8.4%20%7C%208.5-777BB4?logo=php&logoColor=white)](https://www.php.net/)
+[![LibreNMS](https://img.shields.io/badge/LibreNMS-26.x%2B%20Plugin%20v2-38bdf8)](https://docs.librenms.org/Extensions/Plugin-System/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](./LICENSE)
 
-## Features
+**LibreNMS Grapher** (`badrush/librenms-grapher`) is a native **LibreNMS Plugin v2** Composer package built for **ISP NOC wallboards and 24/7 TV displays**.
 
-- **Clean NOC TV Display**: Uncluttered grid cards (`Single Port`, `Aggregate Sum`, `Multi-Series Overlay`) with `3h` default timeframe (`15m`, `1h`, `3h`, `6h`, `12h`, `24h`, `48h`, `7d`, and `Custom`), live seconds clock, and LibreNMS-native `port_bits` graph styling without glow.
-- **Accurate RRD & Live DB Telemetry**: Reads `rrdtool fetch` (`rrdcached`-aware, `realpath`-jailed) + LibreNMS `ports`/`devices` tables, distinguishing `DEVICE DOWN` (`0 bps`) from `NO DATA` (`NaN` SNMP/RRD gaps) and `OFFLINE` (server disconnect).
-- **Symmetric Capacity & Threshold Scales**: `ifSpeed` auto-detection or symmetric manual speed (`inBps === outBps`) paired with `Clean` and `DEFAULT` threshold color scales.
-- **Right-Click PNG Export**: Right-click any graph card to copy or save a self-contained `.png` snapshot for NOC reporting.
-- **Visual Web Builder & TV Tokens**: Authenticated builder inside LibreNMS with port search autocomplete, JSON Export/Import, and revocable read-only TV Display Tokens.
+Instead of cluttered dashboards or static images, it renders sharp **`uPlot` Canvas time-series graphs** directly from LibreNMS RRD files (`rrdtool fetch` / `rrdcached`) and live `ports`/`devices` database snapshots — supporting **Single Port**, **Aggregate Sum** (multi-port totals & LACP member sums), and **Multi-Series Overlay** (`in`, `out`, `total`, `both`) in a clean responsive grid.
 
-## Installation on LibreNMS 26.x+
+---
+
+## Key Features
+
+- **Clean NOC TV Display (`/grapher/tv/{slug}`)**:
+  - Single-line topbar (`Title | 15m / 1h / 3h / Custom Dropdown | Live Date & Seconds`).
+  - Default **`3h`** window with quick switching across `15m`, `1h`, `3h`, `6h`, `12h`, `24h`, `48h`, `7d`, and custom `From–To` ranges.
+  - LibreNMS-native `port_bits` graph styling without neon glow, crisp hover tooltips, and `Cur / Avg / Max / 95th` stats.
+  - Optional **Auto-Carousel** across dashboards (default **OFF** — pinned to a single TV screen).
+- **Accurate Telemetry & Outage Distinction**:
+  - **`DEVICE DOWN`**: Sharp drop to `0 bps` with red border & header status when `devices.status` or `ifOperStatus` goes down.
+  - **`NO DATA` (SNMP / RRD Gap)**: Preserves `NaN` as segmented `NO DATA` amber bands (never draws false drops to `0 bps`).
+  - **`OFFLINE` Resilience**: If the LibreNMS server becomes unreachable, the TV keeps the last known curves visible, appends an `OFFLINE` gap, and retries automatically.
+- **Aggregate & Multi-Series Overlay**:
+  - **Aggregate Sum**: Bucket-aligned summation across multiple ports (e.g., `All Upstream = Border-1 + Border-2`, `All IIX`, `Metro-Jabalink`, or LACP physical member ports).
+  - **Multi-Series Overlay**: Head-to-head comparison lines on one time axis for `Inbound`, `Outbound`, `Total (In+Out)`, or `Both` (`In` solid + `Out` dashed).
+- **Symmetric Capacity & Threshold Scales**:
+  - Auto `ifSpeed` detection (or summed `ifSpeed` on aggregates) plus manual symmetric `Capacity / Speed` (`inBps === outBps`).
+  - Built-in **`Clean`** and **`DEFAULT`** utilization color scales matching `weathermap-v2`.
+- **Right-Click PNG Snapshot**:
+  - Right-click any graph card to **`Copy Graph (.png)`** directly to clipboard or **`Save Graph (.png)`** for incident & NOC reports.
+- **Visual Web Builder & TV Display Tokens**:
+  - Authenticated builder inside LibreNMS with searchable port autocomplete (`hostname`, `ifName`, `ifAlias`), JSON Export/Import, and revocable read-only **TV Display Tokens** (`SHA-256`, constant-time verification) so unattended NOC TVs never hit session timeouts.
+
+---
+
+## Quick Start (LibreNMS 26.x+)
+
+Run as the `librenms` user inside `/opt/librenms` (always use `./scripts/composer_wrapper.php` and `./lnms plugin:add` rather than raw `composer`):
 
 ```bash
-cd /opt/librenms
-./scripts/composer_wrapper.php require badrush/librenms-grapher
-./lnms plugin:add badrush/librenms-grapher
+# Option A: Install from Packagist
+./lnms plugin:add badrush/librenms-grapher '^0.1'
+./lnms migrate
+php artisan optimize:clear
+
+# Option B: Install directly from GitHub (--global survives nightly LibreNMS daily.sh)
+./scripts/composer_wrapper.php config --global repositories.librenms-grapher vcs https://github.com/BadRush/librenms-grapher
+./lnms plugin:add badrush/librenms-grapher '^0.1'
+./lnms migrate
+php artisan optimize:clear
 ```
+
+Open **Overview → Plugins → LibreNMS Grapher** (or `/grapher`) to create your first NOC TV display.
+
+> For a complete step-by-step walkthrough (2 Border + 4 IIX setup, Aggregate & LACP, Multi-Series Overlay, TV Display Tokens, `rrdcached`, and troubleshooting), see **[docs/TUTORIAL.md](./docs/TUTORIAL.md)**.
+
+---
+
+## Permissions & Security
+
+- **Builder & Management (`/grapher`, `/grapher/api/*`)**: Protected by LibreNMS `web` + `auth` middleware and `GrapherDashboardPolicy` (`admin` role, `grapher.edit` permission, or comma-separated roles configured in **Plugin Settings → Editor Roles**).
+- **Port Autocomplete**: Enforces LibreNMS `Port::hasAccess($user)` scoping.
+- **TV Display (`/grapher/tv/{slug}`)**: Accessible via authenticated LibreNMS session **or** an enabled per-dashboard **TV Display Token** (`?token=...`), validated in constant time (`hash_equals`) against a SHA-256 hash.
+- **RRD Path Safety**: `RrdSeriesFetcher` executes `rrdtool fetch` via `Symfony\Component\Process\Process` with strict array arguments and a `realpath` jail inside LibreNMS `rrd_dir`.
+
+---
+
+## Local Development & Verification
+
+```bash
+# Build PHP 8.4 + rrdtool verification image
+docker build -f docker/Dockerfile.php -t grapher-php:8.4 .
+
+# PHP checks (Pint, PHPStan Level 8, PHPUnit, Composer strict)
+docker run --rm -u 1001:100 -e HOME=/tmp -v "$PWD:/workspace" -w /workspace grapher-php:8.4 \
+  sh -c "composer validate --strict && composer lint && composer analyse && composer test"
+
+# Frontend checks (vue-tsc, Vitest, Vite production bundle)
+docker run --rm -u 1001:100 -e HOME=/tmp -v "$PWD:/workspace" -w /workspace node:22-alpine \
+  sh -c "npm ci && npm run typecheck && npm run test && npm run build"
+```
+
+---
+
+## Documentation
+
+- [Step-by-Step Tutorial & Operations Guide](./docs/TUTORIAL.md)
+- [Contributing Guidelines](./CONTRIBUTING.md)
+- [MIT License](./LICENSE)

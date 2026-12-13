@@ -99,14 +99,14 @@ function handleDoubleClick(): void {
                 <span class="text-[var(--lg-muted)]">Cur <strong class="text-[var(--lg-fg)]">{{ formatBps(panel.stats.in.cur) }}</strong></span>
                 <span class="text-[var(--lg-muted)]">Avg <strong class="text-[var(--lg-fg)]">{{ formatBps(panel.stats.in.avg) }}</strong></span>
                 <span class="text-[var(--lg-muted)]">Max <strong class="text-[var(--lg-fg)]">{{ formatBps(panel.stats.in.max) }}</strong></span>
-                <span class="text-[var(--lg-muted)]">95th <strong class="text-[var(--lg-fg)]">{{ formatBps(panel.stats.in.p95) }}</strong></span>
+                <span v-if="panel.show95th" class="text-[var(--lg-muted)]">95th <strong class="text-[var(--lg-fg)]">{{ formatBps(panel.stats.in.p95) }}</strong></span>
             </div>
             <div class="flex items-center justify-between gap-2">
                 <span class="font-semibold text-blue-500 w-8">OUT</span>
                 <span class="text-[var(--lg-muted)]">Cur <strong class="text-[var(--lg-fg)]">{{ formatBps(panel.stats.out.cur) }}</strong></span>
                 <span class="text-[var(--lg-muted)]">Avg <strong class="text-[var(--lg-fg)]">{{ formatBps(panel.stats.out.avg) }}</strong></span>
                 <span class="text-[var(--lg-muted)]">Max <strong class="text-[var(--lg-fg)]">{{ formatBps(panel.stats.out.max) }}</strong></span>
-                <span class="text-[var(--lg-muted)]">95th <strong class="text-[var(--lg-fg)]">{{ formatBps(panel.stats.out.p95) }}</strong></span>
+                <span v-if="panel.show95th" class="text-[var(--lg-muted)]">95th <strong class="text-[var(--lg-fg)]">{{ formatBps(panel.stats.out.p95) }}</strong></span>
             </div>
         </div>
     </article>

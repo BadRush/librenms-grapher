@@ -269,12 +269,18 @@ export function renderCardToPngBlob(
 
             ctx.font = '500 12px ui-monospace, SFMono-Regular, Menlo, monospace';
             const s = panel.stats;
-            const cols = [
-                { label: 'Cur', inV: formatBps(s.in.cur), outV: formatBps(s.out.cur), x: 70 },
-                { label: 'Avg', inV: formatBps(s.in.avg), outV: formatBps(s.out.avg), x: 205 },
-                { label: 'Max', inV: formatBps(s.in.max), outV: formatBps(s.out.max), x: 340 },
-                { label: '95th', inV: formatBps(s.in.p95), outV: formatBps(s.out.p95), x: 475 },
-            ];
+            const cols = panel.show95th
+                ? [
+                      { label: 'Cur', inV: formatBps(s.in.cur), outV: formatBps(s.out.cur), x: 70 },
+                      { label: 'Avg', inV: formatBps(s.in.avg), outV: formatBps(s.out.avg), x: 205 },
+                      { label: 'Max', inV: formatBps(s.in.max), outV: formatBps(s.out.max), x: 340 },
+                      { label: '95th', inV: formatBps(s.in.p95), outV: formatBps(s.out.p95), x: 475 },
+                  ]
+                : [
+                      { label: 'Cur', inV: formatBps(s.in.cur), outV: formatBps(s.out.cur), x: 90 },
+                      { label: 'Avg', inV: formatBps(s.in.avg), outV: formatBps(s.out.avg), x: 265 },
+                      { label: 'Max', inV: formatBps(s.in.max), outV: formatBps(s.out.max), x: 440 },
+                  ];
             for (const c of cols) {
                 ctx.fillStyle = muted;
                 ctx.fillText(c.label, c.x, 274);

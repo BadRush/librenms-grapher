@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { PanelDef, ScaleDef } from '@/shared/types';
 import PortPicker from '@/builder/components/PortPicker.vue';
 
@@ -12,21 +12,49 @@ const emit = defineEmits<{
     update: [panel: PanelDef];
 }>();
 
-const capGbps = computed({
-    get: () => Number((props.panel.capacity.bps / 1_000_000_000).toFixed(2)),
-    set: (val: number) => {
-        const bps = Math.max(0.01, Number(val) || 1) * 1_000_000_000;
-        emit('update', {
-            ...props.panel,
-            capacity: {
-                source: props.panel.capacity.source,
-                bps,
-                inBps: bps,
-                outBps: bps,
-            },
-        });
+function formatGbpsInput(bps: number): string {
+    const g = bps / 1_000_000_000;
+    return Number.isFinite(g) && g > 0 ? String(Number(g.toFixed(3))) : '1';
+}
+
+const capInput = ref<string>(formatGbpsInput(props.panel.capacity.bps));
+const isEditingCap = ref(false);
+
+watch(
+    () => [props.panel.id, props.panel.title, props.panel.capacity.bps, props.panel.capacity.source],
+    () => {
+        if (!isEditingCap.value) {
+            capInput.value = formatGbpsInput(props.panel.capacity.bps);
+        }
     },
-});
+);
+
+function onCapInput(raw: string): void {
+    capInput.value = raw;
+    const normalized = raw.trim().replace(',', '.');
+    if (normalized === '' || normalized.endsWith('.')) {
+        return;
+    }
+    const parsed = Number(normalized);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+        return;
+    }
+    const bps = Math.round(Math.max(0.001, parsed) * 1_000_000_000);
+    emit('update', {
+        ...props.panel,
+        capacity: {
+            source: props.panel.capacity.source,
+            bps,
+            inBps: bps,
+            outBps: bps,
+        },
+    });
+}
+
+function onCapBlur(): void {
+    isEditingCap.value = false;
+    capInput.value = formatGbpsInput(props.panel.capacity.bps);
+}
 
 const activeScaleStops = computed(() => {
     const found = props.scales.find((s) => s.name === props.panel.scaleName) ?? props.scales[0];
@@ -137,11 +165,14 @@ function onPortsUpdate(portIds: number[], totalIfSpeedBps: number): void {
                 <label class="block space-y-1">
                     <span class="text-[var(--lg-muted)] block">Speed Capacity (Gbps — In/Out Symmetric)</span>
                     <input
-                        v-model.number="capGbps"
-                        type="number"
-                        step="0.5"
-                        min="0.1"
+                        :value="capInput"
+                        type="text"
+                        inputmode="decimal"
+                        placeholder="e.g. 1.3 or 10"
                         class="w-full rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--lg-fg)]"
+                        @focus="isEditingCap = true"
+                        @input="onCapInput(($event.target as HTMLInputElement).value)"
+                        @blur="onCapBlur"
                     />
                 </label>
             </div>

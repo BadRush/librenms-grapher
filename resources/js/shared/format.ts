@@ -21,7 +21,7 @@ export function formatBps(bps: number | null | undefined): string {
 export function formatCapacity(bps: number): string {
     if (bps >= 1_000_000_000) {
         const g = bps / 1_000_000_000;
-        return Number.isInteger(g) ? `${g}G` : `${g.toFixed(1)}G`;
+        return `${Number(g.toFixed(2))}G`;
     }
     if (bps >= 1_000_000) {
         return `${Math.round(bps / 1_000_000)}M`;

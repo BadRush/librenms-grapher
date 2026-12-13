@@ -35,7 +35,7 @@ final readonly class PanelDef
         public CapacityDef $capacity = new CapacityDef,
         public string $scaleName = 'Clean',
         public string $yAxisMode = self::YAXIS_AUTO,
-        public bool $show95th = true,
+        public bool $show95th = false,
         public int $colSpan = 1,
         public ?int $id = null,
     ) {}
@@ -81,7 +81,7 @@ final readonly class PanelDef
             $yAxisMode = self::YAXIS_AUTO;
         }
 
-        $show95th = (bool) ($data['show95th'] ?? true);
+        $show95th = (bool) ($data['show95th'] ?? false);
         $colSpan = max(1, min(4, (int) ($data['colSpan'] ?? 1)));
         $id = is_numeric($data['id'] ?? null) ? (int) $data['id'] : null;
 

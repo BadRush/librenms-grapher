@@ -36,7 +36,7 @@ function createBlankDashboard(): DashboardDef {
                 capacity: { source: 'ifSpeed', bps: 10_000_000_000, inBps: 10_000_000_000, outBps: 10_000_000_000 },
                 scaleName: 'Clean',
                 yAxisMode: 'auto',
-                show95th: true,
+                show95th: false,
                 colSpan: 1,
             },
         ],
@@ -119,7 +119,7 @@ function addPanel(): void {
         capacity: { source: 'ifSpeed', bps: 10_000_000_000, inBps: 10_000_000_000, outBps: 10_000_000_000 },
         scaleName: 'Clean',
         yAxisMode: 'auto',
-        show95th: true,
+        show95th: false,
         colSpan: 1,
     });
     selectedPanelIdx.value = activeDashboard.value.panels.length - 1;

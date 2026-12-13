@@ -42,7 +42,7 @@ return new class extends Migration
             $table->double('capacity_bps')->nullable();
             $table->string('scale_name', 64)->default('Clean');
             $table->string('y_axis_mode', 16)->default('auto');
-            $table->boolean('show_95th')->default(true);
+            $table->boolean('show_95th')->default(false);
             $table->timestamps();
 
             $table->index(['dashboard_id', 'position']);

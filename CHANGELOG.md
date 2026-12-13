@@ -5,6 +5,12 @@ All notable changes to **`badrush/librenms-grapher`** will be documented in this
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-12-13
+
+### Changed
+- **Flexible Decimal Capacity Input**: Manual `Speed Capacity (Gbps)` in `PanelInspector.vue` now accepts arbitrary fractional speeds (e.g. `1.3`, `1,3`, `1.25`, `0.5` Gbps) using `inputmode="decimal"` with automatic comma-to-dot normalization, and displays clean fractional capacity labels (`1.3G`, `1.25G`).
+- **95th Percentile Hidden by Default**: New panels now default to `show95th: false`, and disabling `Show 95th` hides both the dashed 95th line and the `95th` footer readout in TV cards and PNG exports.
+
 ## [0.1.2] - 2026-12-13
 
 ### Fixed

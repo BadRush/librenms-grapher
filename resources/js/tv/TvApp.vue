@@ -124,10 +124,18 @@ function closeContextMenu(): void {
     contextMenu.value = null;
 }
 
+function handleVisibilityChange(): void {
+    if (!document.hidden) {
+        void fetchTelemetry();
+    }
+}
+
 onMounted(() => {
     void fetchTelemetry();
     refreshTimer = window.setInterval(() => {
-        void fetchTelemetry();
+        if (!document.hidden) {
+            void fetchTelemetry();
+        }
     }, Math.max(15, props.bootstrap.refreshSeconds) * 1000);
 
     if (props.bootstrap.carouselEnabled && props.bootstrap.carouselSlides.length > 1) {
@@ -147,6 +155,7 @@ onMounted(() => {
 
     window.addEventListener('mousemove', bumpCursorIdle);
     window.addEventListener('click', closeContextMenu);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 });
 
 onBeforeUnmount(() => {
@@ -155,6 +164,7 @@ onBeforeUnmount(() => {
     if (carouselTimer !== null) window.clearInterval(carouselTimer);
     window.removeEventListener('mousemove', bumpCursorIdle);
     window.removeEventListener('click', closeContextMenu);
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
 });
 </script>
 

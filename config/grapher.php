@@ -8,7 +8,8 @@ return [
     'rrdtool' => env('GRAPHER_RRDTOOL', 'rrdtool'),
     'rrdcached' => env('GRAPHER_RRDCACHED'),
     'vite_dev_server' => env('GRAPHER_VITE_DEV_SERVER'),
-    'cache_ttl_seconds' => (int) env('GRAPHER_CACHE_TTL_SECONDS', 15),
+    'cache_ttl_seconds' => (int) env('GRAPHER_CACHE_TTL_SECONDS', 30),
+    'rrd_timeout_seconds' => (int) env('GRAPHER_RRD_TIMEOUT_SECONDS', 5),
     'staleness_seconds' => (int) env('GRAPHER_STALENESS_SECONDS', 360),
     'max_custom_days' => (int) env('GRAPHER_MAX_CUSTOM_DAYS', 31),
 ];

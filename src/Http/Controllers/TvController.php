@@ -72,7 +72,7 @@ final class TvController extends Controller
         $from = is_numeric($fromRaw) ? (int) $fromRaw : null;
         $to = is_numeric($toRaw) ? (int) $toRaw : null;
 
-        $ttl = max(0, (int) config('grapher.cache_ttl_seconds', 15));
+        $ttl = max(0, (int) config('grapher.cache_ttl_seconds', 30));
         $now = time();
 
         if ($ttl === 0 || ($from !== null && $to !== null)) {

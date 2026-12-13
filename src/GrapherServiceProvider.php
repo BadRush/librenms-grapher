@@ -36,6 +36,7 @@ class GrapherServiceProvider extends ServiceProvider
             rrdDir: LibreNmsBridge::rrdDir(),
             rrdtoolBin: LibreNmsBridge::rrdtoolBinary(),
             rrdcached: LibreNmsBridge::rrdcached(),
+            timeoutSeconds: max(2, (int) config('grapher.rrd_timeout_seconds', 5)),
         ));
 
         $this->app->singleton(SeriesAggregator::class, function ($app): SeriesAggregator {
@@ -75,6 +76,10 @@ class GrapherServiceProvider extends ServiceProvider
         $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
 
         Gate::policy(GrapherDashboard::class, GrapherDashboardPolicy::class);
-        LibreNmsBridge::ensureEditPermissionExists();
+
+        // Never run permission DB writes during LibreNMS CLI/poller/discovery execution
+        if (! $this->app->runningInConsole()) {
+            LibreNmsBridge::ensureEditPermissionExists();
+        }
     }
 }

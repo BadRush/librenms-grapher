@@ -130,6 +130,65 @@ final class SeriesAggregatorTest extends TestCase
         self::assertGreaterThanOrEqual(10, $res['staleMinutes']);
     }
 
+    public function test_dashboard_telemetry_batches_and_deduplicates_port_lookups(): void
+    {
+        $now = 1700000400;
+        $this->seedRrd($this->rrdDir.'/rtr-border1/port-id101.rrd', $now - 300, [
+            $now - 120 => [100_000_000, 20_000_000],
+            $now - 60 => [100_000_000, 20_000_000],
+        ]);
+        $this->seedRrd($this->rrdDir.'/rtr-border2/port-id102.rrd', $now - 300, [
+            $now - 120 => [50_000_000, 10_000_000],
+            $now - 60 => [50_000_000, 10_000_000],
+        ]);
+
+        $findManyCalls = 0;
+        $map = [
+            101 => new PortSnapshot(101, 1, 'rtr-border1', 'Border-1', 'Indosat', 100_000_000, 20_000_000, 10_000_000_000, true, true, $now - 10),
+            102 => new PortSnapshot(102, 2, 'rtr-border2', 'Border-2', 'Telin', 50_000_000, 10_000_000, 10_000_000_000, true, true, $now - 10),
+        ];
+
+        $countingRepo = new class($map, $findManyCalls) implements PortRepositoryInterface
+        {
+            /** @param array<int, PortSnapshot> $map */
+            public function __construct(private array $map, private int &$calls) {}
+
+            public function findById(int $portId): ?PortSnapshot
+            {
+                return $this->map[$portId] ?? null;
+            }
+
+            public function findMany(array $portIds): array
+            {
+                $this->calls++;
+                $out = [];
+                foreach ($portIds as $id) {
+                    if (isset($this->map[$id])) {
+                        $out[$id] = $this->map[$id];
+                    }
+                }
+
+                return $out;
+            }
+        };
+
+        $doc = DashboardDocument::fromArray([
+            'title' => 'Upstream Core',
+            'panels' => [
+                ['title' => 'Border-1', 'type' => 'single', 'portIds' => [101]],
+                ['title' => 'Border-2', 'type' => 'single', 'portIds' => [102]],
+                ['title' => 'Total Upstream', 'type' => 'aggregate', 'portIds' => [101, 102]],
+                ['title' => 'Compare Upstream', 'type' => 'overlay', 'portIds' => [101, 102]],
+            ],
+        ]);
+
+        $agg = new SeriesAggregator($countingRepo, new RrdSeriesFetcher($this->rrdDir));
+        $result = $agg->buildDashboardTelemetry($doc, '15m', null, null, $now);
+
+        self::assertCount(4, $result['panels']);
+        self::assertSame(1, $findManyCalls);
+    }
+
     /**
      * @param  array<int, array{0: int|float, 1: int|float}>  $points
      */

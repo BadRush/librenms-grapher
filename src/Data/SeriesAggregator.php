@@ -59,6 +59,9 @@ final class SeriesAggregator
     }
 
     /**
+     * Pre-fetches all unique ports (1 batched DB query) and deduplicates `rrdtool fetch`
+     * across panels sharing the same ports (e.g. Single + Aggregate + Overlay) to minimize I/O.
+     *
      * @return array<string, mixed>
      */
     public function buildDashboardTelemetry(
@@ -70,9 +73,31 @@ final class SeriesAggregator
     ): array {
         $window = $this->resolveRange($range, $from, $to, $now);
 
+        $allPortIds = [];
+        foreach ($doc->panels as $panel) {
+            foreach ($panel->portIds as $pid) {
+                $allPortIds[$pid] = $pid;
+            }
+        }
+
+        $allSnapshots = $allPortIds !== [] ? $this->ports->findMany(array_values($allPortIds)) : [];
+        $allSeries = [];
+        foreach ($allSnapshots as $portId => $snap) {
+            $rrd = $this->rrdFetcher->fetch($snap->rrdRelativePath(), $window['start'], $window['end']);
+            $allSeries[$portId] = $this->patchTrailingLiveCounter($rrd, $snap, $now);
+        }
+
         $panelsData = [];
         foreach ($doc->panels as $panel) {
-            $panelsData[] = $this->buildPanelTelemetry($panel, $doc, $window['start'], $window['end'], $now);
+            $panelsData[] = $this->buildPanelTelemetry(
+                panel: $panel,
+                doc: $doc,
+                start: $window['start'],
+                end: $window['end'],
+                now: $now,
+                preloadedSnapshots: $allSnapshots,
+                preloadedSeries: $allSeries,
+            );
         }
 
         return [
@@ -87,6 +112,8 @@ final class SeriesAggregator
     }
 
     /**
+     * @param  array<int, PortSnapshot>|null  $preloadedSnapshots
+     * @param  array<int, RrdSeries>|null  $preloadedSeries
      * @return array<string, mixed>
      */
     public function buildPanelTelemetry(
@@ -95,13 +122,30 @@ final class SeriesAggregator
         int $start,
         int $end,
         int $now,
+        ?array $preloadedSnapshots = null,
+        ?array $preloadedSeries = null,
     ): array {
-        $snapshots = $this->ports->findMany($panel->portIds);
-        $seriesByPort = [];
+        $snapshots = [];
+        if ($preloadedSnapshots !== null) {
+            foreach ($panel->portIds as $portId) {
+                if (isset($preloadedSnapshots[$portId])) {
+                    $snapshots[$portId] = $preloadedSnapshots[$portId];
+                }
+            }
+        } else {
+            $snapshots = $this->ports->findMany($panel->portIds);
+        }
 
+        $seriesByPort = [];
         foreach ($panel->portIds as $portId) {
             $snap = $snapshots[$portId] ?? null;
             if ($snap === null) {
+                continue;
+            }
+
+            if ($preloadedSeries !== null && isset($preloadedSeries[$portId])) {
+                $seriesByPort[$portId] = $preloadedSeries[$portId];
+
                 continue;
             }
 

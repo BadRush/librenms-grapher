@@ -16,6 +16,7 @@ final class RrdSeriesFetcher
         private readonly string $rrdDir,
         private readonly string $rrdtoolBin = 'rrdtool',
         private readonly ?string $rrdcached = null,
+        private readonly int $timeoutSeconds = 5,
     ) {}
 
     public function fetch(
@@ -58,7 +59,7 @@ final class RrdSeriesFetcher
         }
 
         $process = new Process($args);
-        $process->setTimeout(10);
+        $process->setTimeout(max(2, $this->timeoutSeconds));
         $process->run();
 
         if (! $process->isSuccessful()) {

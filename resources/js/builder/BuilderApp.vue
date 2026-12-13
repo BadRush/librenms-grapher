@@ -14,10 +14,22 @@ const props = defineProps<{
     bootstrap: BuilderBootstrap;
 }>();
 
+function slugifyTitle(title: string): string {
+    return (
+        title
+            .toLowerCase()
+            .trim()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 100) || 'noc-display'
+    );
+}
+
 function createBlankDashboard(): DashboardDef {
+    const title = 'Upstream & IIX — Core NOC';
     return {
-        slug: 'new-noc-display',
-        title: 'Upstream & IIX — Core NOC',
+        slug: slugifyTitle(title),
+        title,
         layoutCols: 3,
         defaultTimeframe: '3h',
         refreshSeconds: 60,
@@ -47,6 +59,10 @@ function createBlankDashboard(): DashboardDef {
 const dashboards = ref<DashboardDef[]>(
     props.bootstrap.dashboards.length > 0 ? props.bootstrap.dashboards : [createBlankDashboard()],
 );
+const persistedSlugs = ref<Record<number, string>>(
+    Object.fromEntries(dashboards.value.map((d, idx) => [idx, d.slug])),
+);
+const slugManuallyEdited = ref(false);
 const activeIndex = ref<number>(
     Math.max(
         0,
@@ -78,9 +94,10 @@ async function saveDashboard(): Promise<void> {
     try {
         const dash = activeDashboard.value;
         const isNew = !dash.id;
+        const serverSlug = persistedSlugs.value[activeIndex.value] ?? dash.slug;
         const url = isNew
             ? `${props.bootstrap.routes.apiBase}/dashboards`
-            : `${props.bootstrap.routes.apiBase}/dashboards/${dash.slug}`;
+            : `${props.bootstrap.routes.apiBase}/dashboards/${serverSlug}`;
         const res = await fetch(url, {
             method: isNew ? 'POST' : 'PUT',
             headers: {
@@ -97,10 +114,24 @@ async function saveDashboard(): Promise<void> {
             return;
         }
         dashboards.value[activeIndex.value] = json.dashboard;
+        persistedSlugs.value[activeIndex.value] = json.dashboard.slug;
+        slugManuallyEdited.value = false;
         setStatus('Saved');
     } finally {
         saving.value = false;
     }
+}
+
+function onTitleInput(val: string): void {
+    activeDashboard.value.title = val;
+    if (!activeDashboard.value.id && !slugManuallyEdited.value) {
+        activeDashboard.value.slug = slugifyTitle(val);
+    }
+}
+
+function syncSlugFromTitle(): void {
+    slugManuallyEdited.value = false;
+    activeDashboard.value.slug = slugifyTitle(activeDashboard.value.title);
 }
 
 function addNewDashboard(): void {
@@ -108,6 +139,7 @@ function addNewDashboard(): void {
     activeIndex.value = dashboards.value.length - 1;
     selectedPanelIdx.value = 0;
     tvTokenPlain.value = null;
+    slugManuallyEdited.value = false;
 }
 
 function addPanel(): void {
@@ -337,7 +369,7 @@ onMounted(() => {
                 <div class="flex items-center gap-2 text-xs">
                     <a
                         v-if="activeDashboard.id"
-                        :href="`${bootstrap.routes.tvBase}/${activeDashboard.slug}.png`"
+                        :href="`${bootstrap.routes.tvBase}/${persistedSlugs[activeIndex] ?? activeDashboard.slug}.png`"
                         target="_blank"
                         rel="noopener"
                         class="px-3 py-1.5 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] hover:bg-[var(--lg-accent)] font-medium"
@@ -346,7 +378,7 @@ onMounted(() => {
                     </a>
                     <a
                         v-if="activeDashboard.id"
-                        :href="`${bootstrap.routes.tvBase}/${activeDashboard.slug}`"
+                        :href="`${bootstrap.routes.tvBase}/${persistedSlugs[activeIndex] ?? activeDashboard.slug}`"
                         target="_blank"
                         rel="noopener"
                         class="px-3 py-1.5 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] hover:bg-[var(--lg-accent)] font-medium"
@@ -418,11 +450,31 @@ onMounted(() => {
                         <label class="block space-y-1">
                             <span class="text-[var(--lg-muted)] block">Dashboard Title</span>
                             <input
-                                v-model="activeDashboard.title"
+                                :value="activeDashboard.title"
                                 type="text"
                                 class="w-full rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2.5 py-1.5 text-xs"
+                                @input="onTitleInput(($event.target as HTMLInputElement).value)"
                             />
                         </label>
+                        <div class="space-y-1">
+                            <span class="text-[var(--lg-muted)] block">URL Slug (<code>/grapher/tv/{{ activeDashboard.slug || '...' }}</code>)</span>
+                            <div class="flex items-center gap-1.5">
+                                <input
+                                    v-model="activeDashboard.slug"
+                                    type="text"
+                                    placeholder="upstream-iix"
+                                    class="w-full rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2.5 py-1.5 text-xs font-mono"
+                                    @input="slugManuallyEdited = true"
+                                />
+                                <button
+                                    type="button"
+                                    class="shrink-0 px-2 py-1.5 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] hover:bg-[var(--lg-accent)] text-xs"
+                                    @click="syncSlugFromTitle"
+                                >
+                                    From Title
+                                </button>
+                            </div>
+                        </div>
                         <div class="grid grid-cols-2 gap-2.5">
                             <label class="space-y-1">
                                 <span class="text-[var(--lg-muted)] block">Default Range</span>

@@ -5,6 +5,12 @@ All notable changes to **`badrush/librenms-grapher`** will be documented in this
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.6] - 2026-12-13
+
+### Changed
+- **Title-Based Dashboard Slugs & Rename Support**: New dashboards in `BuilderApp.vue` and `DashboardController::apiStore()` automatically derive their `/grapher/tv/{slug}` URL from `Dashboard Title` (fixing `new-noc-display-2`), and existing dashboards can now be renamed via the editable **URL Slug** field + **From Title** button in **Display Settings**.
+- **High-Contrast Aspect-Preserving Vendor Logos**: Vendor logos in `GraphCard.vue`, `pngExport.ts`, and `GdPngRenderer.php` now preserve their natural aspect ratio (up to `44×16px`) inside a crisp light pill backdrop so dark-text horizontal ISP logos remain clearly legible on both Dark NOC and Light themes.
+
 ## [0.1.5] - 2026-12-13
 
 ### Added

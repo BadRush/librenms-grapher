@@ -38,6 +38,7 @@ final class DashboardApiTest extends TestCase
 
         $update = $this->actingAs($admin)->putJson('/grapher/api/dashboards/upstream-iix', [
             'title' => 'Upstream & IIX Core',
+            'slug' => 'upstream-iix-core',
             'layoutCols' => 3,
             'defaultTimeframe' => '3h',
             'panels' => [
@@ -53,17 +54,30 @@ final class DashboardApiTest extends TestCase
 
         $update->assertOk()
             ->assertJsonPath('dashboard.title', 'Upstream & IIX Core')
+            ->assertJsonPath('dashboard.slug', 'upstream-iix-core')
             ->assertJsonPath('dashboard.panels.0.type', 'aggregate');
 
-        $dup = $this->actingAs($admin)->postJson('/grapher/api/dashboards/upstream-iix/duplicate');
-        $dup->assertCreated()->assertJsonPath('dashboard.slug', 'upstream-iix-copy');
+        $dup = $this->actingAs($admin)->postJson('/grapher/api/dashboards/upstream-iix-core/duplicate');
+        $dup->assertCreated()->assertJsonPath('dashboard.slug', 'upstream-iix-core-copy');
 
-        $export = $this->actingAs($admin)->getJson('/grapher/api/dashboards/upstream-iix/export');
+        $export = $this->actingAs($admin)->getJson('/grapher/api/dashboards/upstream-iix-core/export');
         $export->assertOk()->assertJsonPath('plugin', 'badrush/librenms-grapher');
 
-        $this->actingAs($admin)->deleteJson('/grapher/api/dashboards/upstream-iix-copy')
+        $this->actingAs($admin)->deleteJson('/grapher/api/dashboards/upstream-iix-core-copy')
             ->assertOk()
             ->assertJsonPath('deleted', true);
+
+        // Creating with placeholder 'new-noc-display' slug falls back to Dashboard Title
+        $fromTitle = $this->actingAs($admin)->postJson('/grapher/api/dashboards', [
+            'title' => 'Metro Jabalink',
+            'slug' => 'new-noc-display',
+            'layoutCols' => 2,
+            'defaultTimeframe' => '3h',
+            'panels' => [
+                ['title' => 'Link A', 'type' => 'single', 'portIds' => [103]],
+            ],
+        ]);
+        $fromTitle->assertCreated()->assertJsonPath('dashboard.slug', 'metro-jabalink');
     }
 
     public function test_non_editor_cannot_create_dashboard(): void

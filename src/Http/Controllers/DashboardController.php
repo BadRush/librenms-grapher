@@ -93,7 +93,9 @@ final class DashboardController extends Controller
         }
 
         $doc = DashboardDocument::fromArray($payload);
-        $slug = $this->uniqueSlug((string) ($payload['slug'] ?? $doc->title));
+        $rawSlug = is_string($payload['slug'] ?? null) ? trim($payload['slug']) : '';
+        $slugSeed = ($rawSlug === '' || $rawSlug === 'new-noc-display') ? $doc->title : $rawSlug;
+        $slug = $this->uniqueSlug($slugSeed);
 
         $dashboard = DB::transaction(function () use ($doc, $slug, $user): GrapherDashboard {
             $model = new GrapherDashboard([
@@ -140,7 +142,11 @@ final class DashboardController extends Controller
 
         /** @var array<string, mixed> $payload */
         $payload = $request->all();
-        $payload['slug'] = $dashboard->slug;
+        $rawSlug = is_string($payload['slug'] ?? null) ? trim($payload['slug']) : '';
+        $targetSlug = ($rawSlug !== '' && $rawSlug !== 'new-noc-display')
+            ? $this->uniqueSlug($rawSlug, $dashboard->id)
+            : $dashboard->slug;
+        $payload['slug'] = $targetSlug;
         $errors = $this->validator->validate($payload);
         if ($errors !== []) {
             return response()->json(['message' => $errors[0], 'errors' => $errors], 422);
@@ -301,7 +307,7 @@ final class DashboardController extends Controller
         ]);
     }
 
-    private function uniqueSlug(string $seed): string
+    private function uniqueSlug(string $seed, ?int $ignoreDashboardId = null): string
     {
         $base = Str::slug($seed);
         if ($base === '') {
@@ -311,7 +317,10 @@ final class DashboardController extends Controller
         $candidate = $base;
         $counter = 2;
 
-        while (GrapherDashboard::query()->where('slug', $candidate)->exists()) {
+        while (GrapherDashboard::query()
+            ->where('slug', $candidate)
+            ->when($ignoreDashboardId !== null, static fn ($q) => $q->where('id', '!=', $ignoreDashboardId))
+            ->exists()) {
             $candidate = $base.'-'.$counter;
             $counter++;
         }

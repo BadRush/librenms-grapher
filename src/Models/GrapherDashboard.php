@@ -119,6 +119,7 @@ class GrapherDashboard extends Model
     public function syncFromDocument(DashboardDocument $doc): void
     {
         $this->fill([
+            'slug' => $doc->slug !== '' ? $doc->slug : $this->slug,
             'title' => $doc->title,
             'layout_cols' => $doc->layoutCols,
             'default_timeframe' => $doc->defaultTimeframe,

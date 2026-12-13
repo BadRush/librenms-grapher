@@ -13,11 +13,11 @@ final class GdPngRendererTest extends TestCase
 {
     public function test_renders_single_panel_in_dark_and_light_themes_with_vendor_icon(): void
     {
-        $iconImg = imagecreatetruecolor(24, 24);
+        $iconImg = imagecreatetruecolor(80, 24);
         self::assertNotFalse($iconImg);
         $blue = imagecolorallocate($iconImg, 37, 99, 235);
         self::assertNotFalse($blue);
-        imagefilledrectangle($iconImg, 0, 0, 23, 23, $blue);
+        imagefilledrectangle($iconImg, 0, 0, 79, 23, $blue);
         ob_start();
         imagepng($iconImg);
         $rawIcon = (string) ob_get_clean();

@@ -148,13 +148,16 @@ final class GdPngRenderer
         imagerectangle($img, $ox, $oy, $ox + $w - 1, $oy + $h - 1, $frameColor);
         imagefilledrectangle($img, $ox, $oy, $ox + $w - 1, $oy + 2, $scaleColor);
 
-        // Header: optional 16x16 vendor icon + title | capacity & status
+        // Header: optional aspect-preserving vendor icon pill + title | capacity & status
         $titleX = $ox + 14;
         $iconAssetId = is_numeric($panel['iconAssetId'] ?? null) ? (int) $panel['iconAssetId'] : 0;
         if ($iconAssetId > 0) {
             $iconPath = $this->assets->resolveLocalPathById($iconAssetId);
-            if ($iconPath !== null && $this->compositeVendorIcon($img, $iconPath, $titleX, $oy + 15, 16, 16)) {
-                $titleX += 22;
+            if ($iconPath !== null) {
+                $pillW = $this->compositeVendorIcon($img, $iconPath, $titleX, $oy + 12, 44, 16);
+                if ($pillW > 0) {
+                    $titleX += $pillW + 8;
+                }
             }
         }
 
@@ -446,22 +449,36 @@ final class GdPngRenderer
         imageline($img, $x1, $y, $x2, $y, IMG_COLOR_STYLED);
     }
 
-    private function compositeVendorIcon(GdImage $dst, string $path, int $x, int $y, int $w, int $h): bool
+    private function compositeVendorIcon(GdImage $dst, string $path, int $x, int $y, int $maxW, int $maxH): int
     {
         $bytes = @file_get_contents($path);
         if (! is_string($bytes) || $bytes === '') {
-            return false;
+            return 0;
         }
         $src = @imagecreatefromstring($bytes);
         if ($src === false) {
-            return false;
+            return 0;
         }
 
+        $srcW = max(1, imagesx($src));
+        $srcH = max(1, imagesy($src));
+        $scale = min($maxW / $srcW, $maxH / $srcH);
+        $drawW = max(8, (int) round($srcW * $scale));
+        $drawH = max(8, (int) round($srcH * $scale));
+        $pillW = $drawW + 8;
+        $pillH = 20;
+
+        $pillFill = $this->allocRgba($dst, 248, 250, 252, 0);
+        $pillBorder = $this->allocRgba($dst, 203, 213, 225, 0);
+        imagefilledrectangle($dst, $x, $y, $x + $pillW - 1, $y + $pillH - 1, $pillFill);
+        imagerectangle($dst, $x, $y, $x + $pillW - 1, $y + $pillH - 1, $pillBorder);
+
         imagealphablending($dst, true);
-        $ok = imagecopyresampled($dst, $src, $x, $y, 0, 0, $w, $h, imagesx($src), imagesy($src));
+        $drawY = $y + (int) round(($pillH - $drawH) / 2);
+        $ok = imagecopyresampled($dst, $src, $x + 4, $drawY, 0, 0, $drawW, $drawH, $srcW, $srcH);
         imagedestroy($src);
 
-        return $ok;
+        return $ok ? $pillW : 0;
     }
 
     private function createCanvas(int $w, int $h): GdImage

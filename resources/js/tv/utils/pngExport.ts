@@ -62,9 +62,20 @@ export function renderCardToPngBlob(
         ctx.fillRect(0, 0, W, 3);
 
         let titleX = 16;
-        if (iconImg) {
-            ctx.drawImage(iconImg, titleX, 16, 16, 16);
-            titleX += 22;
+        if (iconImg && iconImg.naturalWidth > 0 && iconImg.naturalHeight > 0) {
+            const scale = Math.min(44 / iconImg.naturalWidth, 16 / iconImg.naturalHeight);
+            const drawW = Math.max(8, Math.round(iconImg.naturalWidth * scale));
+            const drawH = Math.max(8, Math.round(iconImg.naturalHeight * scale));
+            const pillW = drawW + 8;
+            const pillH = 20;
+            const pillY = 14;
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(titleX, pillY, pillW, pillH);
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(titleX + 0.5, pillY + 0.5, pillW - 1, pillH - 1);
+            ctx.drawImage(iconImg, titleX + 4, pillY + Math.round((pillH - drawH) / 2), drawW, drawH);
+            titleX += pillW + 8;
         }
         ctx.font = '600 14px system-ui, -apple-system, sans-serif';
         ctx.fillStyle = fg;

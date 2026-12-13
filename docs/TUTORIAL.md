@@ -8,7 +8,20 @@ This guide walks you through installing **`badrush/librenms-grapher`** on LibreN
 
 Always run plugin commands as the `librenms` user from `/opt/librenms` using LibreNMS's wrappers (`./scripts/composer_wrapper.php` and `./lnms plugin:add`):
 
-### Install from GitHub (VCS Repository)
+### Install Directly via LibreNMS Plugin CLI (Packagist — Recommended)
+
+Because `badrush/librenms-grapher` is published on [Packagist](https://packagist.org/packages/badrush/librenms-grapher), you can add it directly with `./lnms plugin:add` (no extra Composer repository configuration required):
+
+```bash
+su - librenms
+cd /opt/librenms
+
+./lnms plugin:add badrush/librenms-grapher
+./lnms migrate
+php artisan optimize:clear
+```
+
+### Alternative: Install from GitHub (VCS Repository)
 
 ```bash
 su - librenms

@@ -1,6 +1,7 @@
 # LibreNMS Grapher — Custom NOC TV Traffic Dashboard Plugin
 
 [![CI](https://github.com/BadRush/librenms-grapher/actions/workflows/ci.yml/badge.svg)](https://github.com/BadRush/librenms-grapher/actions/workflows/ci.yml)
+[![Packagist Version](https://img.shields.io/packagist/v/badrush/librenms-grapher?label=Packagist)](https://packagist.org/packages/badrush/librenms-grapher)
 [![PHP Version](https://img.shields.io/badge/PHP-%5E8.4%20%7C%208.5-777BB4?logo=php&logoColor=white)](https://www.php.net/)
 [![LibreNMS](https://img.shields.io/badge/LibreNMS-26.x%2B%20Plugin%20v2-38bdf8)](https://docs.librenms.org/Extensions/Plugin-System/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](./LICENSE)
@@ -37,20 +38,31 @@ Instead of cluttered dashboards or static images, it renders sharp **`uPlot` Can
 
 ## Quick Start (LibreNMS 26.x+)
 
-Run as the `librenms` user inside `/opt/librenms` (always use `./scripts/composer_wrapper.php` and `./lnms plugin:add` rather than raw `composer`):
+**LibreNMS Grapher** is published on [Packagist](https://packagist.org/packages/badrush/librenms-grapher), so you can add it directly with LibreNMS's built-in plugin manager without configuring any custom Composer repository.
+
+Run as the `librenms` user inside `/opt/librenms` (always use `./lnms plugin:add` and `./scripts/composer_wrapper.php` rather than raw `composer`):
 
 ```bash
-# Option A: Install from Packagist
-./lnms plugin:add badrush/librenms-grapher '^0.1'
+# Recommended: Add directly via LibreNMS plugin CLI (Packagist)
+./lnms plugin:add badrush/librenms-grapher
 ./lnms migrate
 php artisan optimize:clear
+```
 
-# Option B: Install directly from GitHub (--global survives nightly LibreNMS daily.sh)
+> You can also add `badrush/librenms-grapher` directly from the LibreNMS Web UI under **Overview → Plugins → Plugin Admin**, then enable **`librenms-grapher`** (or run `./lnms plugin:enable librenms-grapher`).
+
+<details>
+<summary>Alternative: Install directly from GitHub (VCS)</summary>
+
+```bash
+# --global survives nightly LibreNMS daily.sh
 ./scripts/composer_wrapper.php config --global repositories.librenms-grapher vcs https://github.com/BadRush/librenms-grapher
 ./lnms plugin:add badrush/librenms-grapher '^0.1'
 ./lnms migrate
 php artisan optimize:clear
 ```
+
+</details>
 
 Open **Overview → Plugins → LibreNMS Grapher** (or `/grapher`) to create your first NOC TV display.
 

@@ -38,53 +38,59 @@ Instead of cluttered dashboards or static images, it renders sharp **`uPlot` Can
 
 ## Quick Start (LibreNMS 26.x+)
 
-**LibreNMS Grapher** is published on [Packagist](https://packagist.org/packages/badrush/librenms-grapher), so you can install it directly through LibreNMS's built-in plugin manager without configuring any custom Composer repository.
+**LibreNMS Grapher** is published on [Packagist](https://packagist.org/packages/badrush/librenms-grapher), so you can install it directly with LibreNMS's built-in CLI plugin manager without configuring any custom Composer repository *(requires PHP `^8.4` / `8.5` with `rrdtool`; no Node.js needed on your LibreNMS server)*.
 
-### Option 1: Install via LibreNMS Web UI (Plugin Admin)
+> **Note:** LibreNMS **Overview → Plugins → Plugin Admin** only manages already-installed plugins (`Enable` / `Disable` / `Settings`). Installing a Plugin v2 Composer package is done via CLI using `./lnms plugin:add` as the `librenms` user (never raw `/usr/bin/composer`).
 
-1. Log in to LibreNMS as an administrator and navigate to **Overview → Plugins → Plugin Admin**.
-2. In the **Add Plugin** / package install box, enter:
-   ```text
-   badrush/librenms-grapher
-   ```
-   and submit to install the package from Packagist.
-3. Toggle **`librenms-grapher`** to **Enabled** in the plugin list.
-4. Run database migrations and clear Laravel caches as the `librenms` user:
-   ```bash
-   su - librenms
-   cd /opt/librenms
-   ./lnms migrate
-   php artisan optimize:clear
-   ```
-
-### Option 2: Install via LibreNMS CLI (`./lnms plugin:add`)
-
-Run as the `librenms` user inside `/opt/librenms` (always use `./lnms plugin:add` and `./scripts/composer_wrapper.php` rather than raw `composer`):
+### Install from Packagist (Recommended)
 
 ```bash
 su - librenms
 cd /opt/librenms
 ./lnms plugin:add badrush/librenms-grapher
-./lnms plugin:enable librenms-grapher
 ./lnms migrate
 php artisan optimize:clear
 ```
 
+`librenms-grapher` is automatically registered and enabled after installation. Verify it under **Overview → Plugins → Plugin Admin** (click **Settings** to configure editor roles or timezone), then open **Overview → Plugins → LibreNMS Grapher** (or `/grapher`) to create your first NOC TV display.
+
 <details>
-<summary>Option 3: Install directly from GitHub (VCS)</summary>
+<summary>Alternative: Install directly from GitHub (VCS)</summary>
 
 ```bash
 # --global survives nightly LibreNMS daily.sh
+su - librenms
+cd /opt/librenms
 ./scripts/composer_wrapper.php config --global repositories.librenms-grapher vcs https://github.com/BadRush/librenms-grapher
 ./lnms plugin:add badrush/librenms-grapher '^0.1'
-./lnms plugin:enable librenms-grapher
 ./lnms migrate
 php artisan optimize:clear
 ```
 
 </details>
 
-Open **Overview → Plugins → LibreNMS Grapher** (or `/grapher`) to create your first NOC TV display.
+<details>
+<summary>Upgrade, Enable/Disable &amp; Uninstall</summary>
+
+```bash
+su - librenms
+cd /opt/librenms
+
+# Upgrade to the latest compatible release
+./lnms plugin:sync
+./lnms migrate
+php artisan optimize:clear
+
+# Enable or disable via CLI (also available in Overview → Plugins → Plugin Admin)
+./lnms plugin:enable librenms-grapher
+./lnms plugin:disable librenms-grapher
+
+# Uninstall
+./lnms plugin:remove badrush/librenms-grapher
+php artisan optimize:clear
+```
+
+</details>
 
 > For a complete step-by-step walkthrough (2 Border + 4 IIX setup, Aggregate & LACP, Multi-Series Overlay, TV Display Tokens, `rrdcached`, and troubleshooting), see **[docs/TUTORIAL.md](./docs/TUTORIAL.md)**.
 

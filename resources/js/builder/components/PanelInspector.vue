@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import type { PanelDef, ScaleDef } from '@/shared/types';
 import PortPicker from '@/builder/components/PortPicker.vue';
+import VendorIconPicker from '@/builder/components/VendorIconPicker.vue';
 
 const props = defineProps<{
     panel: PanelDef;
@@ -146,6 +147,11 @@ function onPortsUpdate(portIds: number[], totalIfSpeedBps: number): void {
             :selected-port-ids="panel.portIds"
             :single-only="panel.type === 'single'"
             @update-ports="onPortsUpdate"
+        />
+
+        <VendorIconPicker
+            :selected-asset-id="panel.iconAssetId"
+            @select="updateField('iconAssetId', $event)"
         />
 
         <!-- Symmetric Capacity / Speed -->

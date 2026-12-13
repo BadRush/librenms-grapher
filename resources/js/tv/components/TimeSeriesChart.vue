@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
-import { computeNanGaps, formatAxisTick, formatBps } from '@/shared/format';
+import { computeNanGaps, computeTimeSplits, formatAxisTick, formatBps } from '@/shared/format';
 import type { PanelTelemetry, ThemeMode } from '@/shared/types';
 
 const props = defineProps<{
@@ -144,6 +144,8 @@ function buildOptions(width: number, height: number): uPlot.Options {
                 grid: { stroke: gridColor, width: 1 },
                 ticks: { show: false },
                 size: 22,
+                splits: (_u, _axisIdx, scaleMin, scaleMax) =>
+                    computeTimeSplits(scaleMin, scaleMax, props.rangeLabel, props.timezone),
                 values: (_u, splits) =>
                     splits.map((v) => formatAxisTick(Math.round(v), props.rangeLabel, props.timezone)),
             },

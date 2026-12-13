@@ -38,6 +38,7 @@ final readonly class PanelDef
         public bool $show95th = false,
         public int $colSpan = 1,
         public ?int $id = null,
+        public ?int $iconAssetId = null,
     ) {}
 
     /**
@@ -84,6 +85,9 @@ final readonly class PanelDef
         $show95th = (bool) ($data['show95th'] ?? false);
         $colSpan = max(1, min(4, (int) ($data['colSpan'] ?? 1)));
         $id = is_numeric($data['id'] ?? null) ? (int) $data['id'] : null;
+        $iconAssetId = is_numeric($data['iconAssetId'] ?? null) && (int) $data['iconAssetId'] > 0
+            ? (int) $data['iconAssetId']
+            : null;
 
         return new self(
             title: $title,
@@ -96,6 +100,7 @@ final readonly class PanelDef
             show95th: $show95th,
             colSpan: $colSpan,
             id: $id,
+            iconAssetId: $iconAssetId,
         );
     }
 
@@ -110,7 +115,8 @@ final readonly class PanelDef
      *     scaleName: string,
      *     yAxisMode: string,
      *     show95th: bool,
-     *     colSpan: int
+     *     colSpan: int,
+     *     iconAssetId: int|null
      * }
      */
     public function toArray(): array
@@ -126,6 +132,7 @@ final readonly class PanelDef
             'yAxisMode' => $this->yAxisMode,
             'show95th' => $this->show95th,
             'colSpan' => $this->colSpan,
+            'iconAssetId' => $this->iconAssetId,
         ];
     }
 }

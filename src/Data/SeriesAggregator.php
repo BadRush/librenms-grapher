@@ -36,7 +36,7 @@ final class SeriesAggregator
     public function __construct(
         private readonly PortRepositoryInterface $ports,
         private readonly RrdSeriesFetcher $rrdFetcher,
-        private readonly int $stalenessSeconds = 360,
+        private readonly int $stalenessSeconds = 0,
         private readonly int $maxCustomDays = 31,
         private readonly int $rrdConcurrency = 4,
     ) {}
@@ -96,8 +96,7 @@ final class SeriesAggregator
 
         $allSeries = [];
         foreach ($allSnapshots as $portId => $snap) {
-            $rrd = $rawSeriesByPort[$portId] ?? RrdSeries::empty('Missing RRD series.');
-            $allSeries[$portId] = $this->patchTrailingLiveCounter($rrd, $snap, $now);
+            $allSeries[$portId] = $rawSeriesByPort[$portId] ?? RrdSeries::empty('Missing RRD series.');
         }
 
         $panelsData = [];
@@ -162,8 +161,7 @@ final class SeriesAggregator
                 continue;
             }
 
-            $rrd = $this->rrdFetcher->fetch($snap->rrdRelativePath(), $start, $end);
-            $seriesByPort[$portId] = $this->patchTrailingLiveCounter($rrd, $snap, $now);
+            $seriesByPort[$portId] = $this->rrdFetcher->fetch($snap->rrdRelativePath(), $start, $end);
         }
 
         $capacityBps = $this->resolveCapacityBps($panel, $snapshots);
@@ -191,10 +189,12 @@ final class SeriesAggregator
     ): array {
         $step = $this->detectStep($seriesByPort);
         $buckets = [];
+        $perPortBuckets = [];
 
         foreach ($seriesByPort as $portId => $series) {
             $snap = $snapshots[$portId] ?? null;
             $isDown = $snap !== null && $snap->isDown();
+            $perPortBuckets[$portId] = [];
 
             foreach ($series->timestamps as $idx => $ts) {
                 $bucket = (int) floor($ts / $step) * $step;
@@ -204,8 +204,8 @@ final class SeriesAggregator
 
                 $inVal = $series->inBps[$idx] ?? null;
                 $outVal = $series->outBps[$idx] ?? null;
+                $perPortBuckets[$portId][$bucket] = ['in' => $inVal, 'out' => $outVal];
 
-                // If single port is down and trailing RRD still had NaN or last value, only trust numeric RRD unless live poll says down
                 if ($inVal !== null) {
                     $buckets[$bucket]['in'] = ($buckets[$bucket]['in'] ?? 0.0) + $inVal;
                 }
@@ -220,25 +220,22 @@ final class SeriesAggregator
         }
 
         ksort($buckets);
+
+        $allDown = $snapshots !== [] && count(array_filter($snapshots, static fn (PortSnapshot $s): bool => $s->isDown())) === count($snapshots);
+        $completeTs = $this->resolveCompleteTs($perPortBuckets, $snapshots);
+        $staleSeconds = $completeTs !== null ? max(0, $now - $completeTs) : null;
+        $isStale = ! $allDown && ($staleSeconds === null || $staleSeconds > $this->staleThreshold($step));
+
+        if (! $isStale && $completeTs !== null) {
+            $buckets = array_filter($buckets, static fn (int $ts): bool => $ts <= $completeTs, ARRAY_FILTER_USE_KEY);
+        }
+
         $timestamps = array_keys($buckets);
         $inSeries = array_values(array_map(static fn (array $b): ?float => $b['in'], $buckets));
         $outSeries = array_values(array_map(static fn (array $b): ?float => $b['out'], $buckets));
 
-        $allDown = $snapshots !== [] && count(array_filter($snapshots, static fn (PortSnapshot $s): bool => $s->isDown())) === count($snapshots);
-        $latestValidTs = null;
-        for ($i = count($timestamps) - 1; $i >= 0; $i--) {
-            if ($inSeries[$i] !== null || $outSeries[$i] !== null) {
-                $latestValidTs = $timestamps[$i];
-                break;
-            }
-        }
-
-        $tailMissing = $timestamps !== [] && $inSeries[count($inSeries) - 1] === null && $outSeries[count($outSeries) - 1] === null;
-        $staleSeconds = $latestValidTs !== null ? max(0, $now - $latestValidTs) : null;
-        $isStale = ! $allDown && ($timestamps === [] || ($tailMissing && ($staleSeconds === null || $staleSeconds > $this->stalenessSeconds)));
-
-        $inStats = self::computeStats($inSeries, $tailMissing);
-        $outStats = self::computeStats($outSeries, $tailMissing);
+        $inStats = self::computeStats($inSeries, $isStale);
+        $outStats = self::computeStats($outSeries, $isStale);
 
         $curMax = max($inStats['cur'] ?? 0.0, $outStats['cur'] ?? 0.0);
         $pct = $capacityBps > 0.0 ? min(100.0, ($curMax / $capacityBps) * 100.0) : 0.0;
@@ -255,6 +252,8 @@ final class SeriesAggregator
         return [
             'id' => $panel->id,
             'title' => $panel->title,
+            'iconAssetId' => $panel->iconAssetId,
+            'iconUrl' => $panel->iconAssetId !== null ? '/grapher/vendor-icons/'.$panel->iconAssetId : null,
             'type' => $panel->type,
             'yAxisMode' => $panel->yAxisMode,
             'show95th' => $panel->show95th,
@@ -308,10 +307,17 @@ final class SeriesAggregator
         ksort($bucketSet);
         $timestamps = array_keys($bucketSet);
 
+        $allDown = $snapshots !== [] && count(array_filter($snapshots, static fn (PortSnapshot $s): bool => $s->isDown())) === count($snapshots);
+        $completeTs = $this->resolveCompleteTs($perPortBuckets, $snapshots);
+        $staleSeconds = $completeTs !== null ? max(0, $now - $completeTs) : null;
+        $isStale = ! $allDown && ($staleSeconds === null || $staleSeconds > $this->staleThreshold($step));
+
+        if (! $isStale && $completeTs !== null) {
+            $timestamps = array_values(array_filter($timestamps, static fn (int $ts): bool => $ts <= $completeTs));
+        }
+
         $overlaySeries = [];
         $maxCur = 0.0;
-        $anyStale = false;
-        $maxStaleMinutes = 0;
 
         $colorIdx = 0;
         foreach ($panel->portIds as $portId) {
@@ -343,23 +349,9 @@ final class SeriesAggregator
                     $vals[] = $v;
                 }
 
-                $tailMissing = $vals !== [] && $vals[count($vals) - 1] === null;
+                $tailMissing = $isStale || ($vals !== [] && $vals[count($vals) - 1] === null);
                 $stats = self::computeStats($vals, $tailMissing);
                 $maxCur = max($maxCur, $stats['cur'] ?? 0.0);
-
-                if (! $snap->isDown() && $tailMissing) {
-                    $anyStale = true;
-                    $lastTs = null;
-                    for ($i = count($timestamps) - 1; $i >= 0; $i--) {
-                        if ($vals[$i] !== null) {
-                            $lastTs = $timestamps[$i];
-                            break;
-                        }
-                    }
-                    if ($lastTs !== null) {
-                        $maxStaleMinutes = max($maxStaleMinutes, (int) max(1, round(($now - $lastTs) / 60)));
-                    }
-                }
 
                 $baseLabel = $snap->label !== '' ? $snap->label : "Port #{$portId}";
                 $label = $panel->overlayMetric === PanelDef::METRIC_BOTH
@@ -378,12 +370,18 @@ final class SeriesAggregator
         }
 
         $pct = $capacityBps > 0.0 ? min(100.0, ($maxCur / $capacityBps) * 100.0) : 0.0;
-        $status = $anyStale ? 'stale' : 'up';
-        $scaleColor = $anyStale ? '#f59e0b' : $scale->resolveHex($pct);
+        $status = $allDown ? 'down' : ($isStale ? 'stale' : 'up');
+        $scaleColor = match ($status) {
+            'down' => '#ef4444',
+            'stale' => '#f59e0b',
+            default => $scale->resolveHex($pct),
+        };
 
         return [
             'id' => $panel->id,
             'title' => $panel->title,
+            'iconAssetId' => $panel->iconAssetId,
+            'iconUrl' => $panel->iconAssetId !== null ? '/grapher/vendor-icons/'.$panel->iconAssetId : null,
             'type' => $panel->type,
             'overlayMetric' => $panel->overlayMetric,
             'yAxisMode' => $panel->yAxisMode,
@@ -393,7 +391,7 @@ final class SeriesAggregator
             'utilizationPct' => round($pct, 1),
             'scaleColor' => $scaleColor,
             'status' => $status,
-            'staleMinutes' => $anyStale ? max(1, $maxStaleMinutes) : null,
+            'staleMinutes' => $isStale && $staleSeconds !== null ? (int) max(1, round($staleSeconds / 60)) : null,
             'timestamps' => $timestamps,
             'overlaySeries' => $overlaySeries,
         ];
@@ -429,35 +427,43 @@ final class SeriesAggregator
         return $sum > 0.0 ? $sum : $panel->capacity->bps;
     }
 
-    private function patchTrailingLiveCounter(RrdSeries $rrd, PortSnapshot $snap, int $now): RrdSeries
+    private function staleThreshold(int $step): int
     {
-        if ($rrd->timestamps === [] || $snap->isDown()) {
-            return $rrd;
+        return $this->stalenessSeconds > 0 ? $this->stalenessSeconds : (2 * max(60, $step)) + 60;
+    }
+
+    /**
+     * Find the latest bucket timestamp where every active (non-down) member port has a valid sample.
+     *
+     * @param  array<int, array<int, array{in: float|null, out: float|null}>>  $perPortBuckets
+     * @param  array<int, PortSnapshot>  $snapshots
+     */
+    private function resolveCompleteTs(array $perPortBuckets, array $snapshots): ?int
+    {
+        $completeTs = null;
+
+        foreach ($perPortBuckets as $portId => $buckets) {
+            $snap = $snapshots[$portId] ?? null;
+            if ($snap !== null && $snap->isDown()) {
+                continue;
+            }
+
+            $lastValid = null;
+            foreach (array_reverse($buckets, true) as $ts => $pair) {
+                if ($pair['in'] !== null || $pair['out'] !== null) {
+                    $lastValid = $ts;
+                    break;
+                }
+            }
+
+            if ($lastValid === null) {
+                return null;
+            }
+
+            $completeTs = $completeTs === null ? $lastValid : min($completeTs, $lastValid);
         }
 
-        $lastIdx = count($rrd->timestamps) - 1;
-        $lastTs = $rrd->timestamps[$lastIdx];
-
-        if (($rrd->inBps[$lastIdx] ?? null) === null
-            && $snap->pollTime !== null
-            && ($now - $snap->pollTime) <= 120
-            && ($now - $lastTs) <= ($rrd->stepSeconds * 2)
-        ) {
-            $in = $rrd->inBps;
-            $out = $rrd->outBps;
-            $in[$lastIdx] = max(0.0, $snap->inOctetsRate * 8.0);
-            $out[$lastIdx] = max(0.0, $snap->outOctetsRate * 8.0);
-
-            return new RrdSeries(
-                $rrd->timestamps,
-                array_values($in),
-                array_values($out),
-                $rrd->stepSeconds,
-                $rrd->error,
-            );
-        }
-
-        return $rrd;
+        return $completeTs;
     }
 
     /**

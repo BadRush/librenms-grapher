@@ -1,5 +1,16 @@
-import { computeNanGaps, formatAxisTick, formatBps, formatCapacity } from '@/shared/format';
+import { computeNanGaps, computeTimeSplits, formatAxisTick, formatBps, formatCapacity } from '@/shared/format';
 import type { PanelTelemetry, ThemeMode } from '@/shared/types';
+
+function loadVendorIcon(url: string | null | undefined): Promise<HTMLImageElement | null> {
+    if (!url) return Promise.resolve(null);
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = url;
+    });
+}
 
 export function renderCardToPngBlob(
     panel: PanelTelemetry,
@@ -7,7 +18,9 @@ export function renderCardToPngBlob(
     theme: ThemeMode,
     timezone: string,
 ): Promise<Blob | null> {
-    return new Promise((resolve) => {
+    return loadVendorIcon(panel.iconUrl).then(
+        (iconImg) =>
+            new Promise((resolve) => {
         const isLight = theme === 'light';
         const W = 640;
         const H = 310;
@@ -48,11 +61,16 @@ export function renderCardToPngBlob(
         ctx.fillStyle = panel.scaleColor;
         ctx.fillRect(0, 0, W, 3);
 
+        let titleX = 16;
+        if (iconImg) {
+            ctx.drawImage(iconImg, titleX, 16, 16, 16);
+            titleX += 22;
+        }
         ctx.font = '600 14px system-ui, -apple-system, sans-serif';
         ctx.fillStyle = fg;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(panel.title, 16, 24);
+        ctx.fillText(panel.title, titleX, 24);
 
         const capLabel = formatCapacity(panel.capacityBps);
         const headerRight =
@@ -128,16 +146,21 @@ export function renderCardToPngBlob(
 
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
-            for (let i = 0; i <= 4; i++) {
-                const idx = Math.round((i / 4) * (ts.length - 1));
-                const x = Math.round(xFor(idx)) + 0.5;
+            const minTs = ts[0] ?? 0;
+            const maxTs = ts[ts.length - 1] ?? minTs;
+            const spanTs = Math.max(1, maxTs - minTs);
+            const xForTs = (t: number): number => padL + ((t - minTs) / spanTs) * plotW;
+            const splits = computeTimeSplits(minTs, maxTs, rangeLabel, timezone);
+            for (const splitTs of splits) {
+                const x = Math.round(xForTs(splitTs)) + 0.5;
+                if (x < padL || x > padL + plotW) continue;
                 ctx.strokeStyle = gridColor;
                 ctx.beginPath();
                 ctx.moveTo(x, padT);
                 ctx.lineTo(x, padB);
                 ctx.stroke();
                 ctx.fillStyle = muted;
-                ctx.fillText(formatAxisTick(ts[idx] ?? 0, rangeLabel, timezone), x, padB + 4);
+                ctx.fillText(formatAxisTick(splitTs, rangeLabel, timezone), x, padB + 4);
             }
 
             const gapSample = panel.overlaySeries
@@ -292,7 +315,8 @@ export function renderCardToPngBlob(
         }
 
         canvas.toBlob((blob) => resolve(blob), 'image/png');
-    });
+            }),
+    );
 }
 
 export async function copyOrDownloadPanelPng(

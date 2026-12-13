@@ -5,6 +5,25 @@ All notable changes to **`badrush/librenms-grapher`** will be documented in this
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.5] - 2026-12-13
+
+### Added
+- **Server-Side GD `.png` Endpoints**: Added `/grapher/tv/{slug}.png` (full dashboard grid) and `/grapher/tv/{slug}/panel/{id}.png` (single `640×310` card) rendered by `GdPngRenderer` using bundled DejaVu fonts, supporting Dark/Light themes (`?theme=light|dark`), `TvTokenOrAuth` (`?token=...`), `Cache::flexible`, and `ETag`/`304` — ready for LibreNMS **External Images** dashboard widgets.
+- **Vendor Icons Beside Graph Titles**: Added `grapher_assets` table, `AssetStorageService` (raster-only PNG/JPEG/WebP re-encoded via GD, SVG strictly rejected, SHA-256 deduplicated), `php artisan grapher:sync-assets` + UI `Sync vendors/` button, `VendorIconPicker.vue` in `PanelInspector.vue`, and 3-way rendering parity across `GraphCard.vue`, `pngExport.ts`, and `GdPngRenderer.php`.
+
+### Changed
+- Added `ext-gd` to `composer.json` and `lg-light` theme class support to `BuilderApp.vue`.
+
+## [0.1.4] - 2026-12-13
+
+### Fixed
+- **Stable `Cur` Readouts & No False Trailing `NO DATA` Gap**: Trimmed not-yet-polled trailing `NaN` RRD buckets (when age is within `2 × step + 60s` grace) instead of marking healthy graphs as `tailMissing` / `Cur --` / `0.0%` between 5-minute LibreNMS poller runs.
+- **Complete-Bucket Tail Alignment on Aggregate & Overlay Panels**: Aggregate Sum and Multi-Series Overlay tails are trimmed to the latest bucket where all active (non-down) member ports have valid samples, preventing false right-edge dips when ports finish polling at different seconds.
+
+### Changed
+- **Dynamic Staleness Threshold**: `GRAPHER_STALENESS_SECONDS` now defaults to `0` (auto: `2 × RRD step + 60s`, i.e., 11 minutes for 5-minute polling, 3 minutes for 1-minute polling). Setting `GRAPHER_STALENESS_SECONDS > 0` still enforces a fixed threshold.
+- **Round X-Axis Time Ticks**: X-axis splits in both the uPlot TV display and PNG exports now snap to round, timezone-aligned intervals per range (`15m` → `5m`, `1h` → `10m`, `3h` → `30m`, `6h` → `1h`, `12h` → `2h`, `24h` → `4h`, `48h` → `8h`, `7d` → `1d`).
+
 ## [0.1.3] - 2026-12-13
 
 ### Changed

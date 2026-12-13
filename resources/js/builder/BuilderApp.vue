@@ -30,6 +30,7 @@ function createBlankDashboard(): DashboardDef {
             {
                 id: null,
                 title: 'Border-1',
+                iconAssetId: null,
                 type: 'single',
                 portIds: [1],
                 overlayMetric: 'in',
@@ -113,6 +114,7 @@ function addPanel(): void {
     activeDashboard.value.panels.push({
         id: null,
         title: `Link ${activeDashboard.value.panels.length + 1}`,
+        iconAssetId: null,
         type: 'single',
         portIds: [],
         overlayMetric: 'in',
@@ -322,7 +324,10 @@ onMounted(() => {
 </script>
 
 <template>
-    <div class="min-h-screen bg-[var(--lg-bg)] text-[var(--lg-fg)] p-4 md:p-5">
+    <div
+        class="min-h-screen bg-[var(--lg-bg)] text-[var(--lg-fg)] p-4 md:p-5"
+        :class="{ 'lg-light': activeDashboard.theme === 'light' }"
+    >
         <div class="max-w-[1600px] mx-auto space-y-4">
             <header class="rounded-xl border border-[var(--lg-border)] bg-[var(--lg-card)] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
@@ -330,6 +335,15 @@ onMounted(() => {
                     <span v-if="statusMsg" class="text-xs font-medium text-green-500">{{ statusMsg }}</span>
                 </div>
                 <div class="flex items-center gap-2 text-xs">
+                    <a
+                        v-if="activeDashboard.id"
+                        :href="`${bootstrap.routes.tvBase}/${activeDashboard.slug}.png`"
+                        target="_blank"
+                        rel="noopener"
+                        class="px-3 py-1.5 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] hover:bg-[var(--lg-accent)] font-medium"
+                    >
+                        Open .png
+                    </a>
                     <a
                         v-if="activeDashboard.id"
                         :href="`${bootstrap.routes.tvBase}/${activeDashboard.slug}`"

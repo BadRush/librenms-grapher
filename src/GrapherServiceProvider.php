@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BadRush\Grapher;
 
+use BadRush\Grapher\Console\SyncAssetsCommand;
 use BadRush\Grapher\Data\LibreNmsPortRepository;
 use BadRush\Grapher\Data\PortRepositoryInterface;
 use BadRush\Grapher\Data\RrdSeriesFetcher;
@@ -14,6 +15,8 @@ use BadRush\Grapher\Hooks\Settings;
 use BadRush\Grapher\Hooks\SinglePage;
 use BadRush\Grapher\Models\GrapherDashboard;
 use BadRush\Grapher\Policies\GrapherDashboardPolicy;
+use BadRush\Grapher\Render\GdPngRenderer;
+use BadRush\Grapher\Services\AssetStorageService;
 use BadRush\Grapher\Support\LibreNmsBridge;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -31,6 +34,8 @@ class GrapherServiceProvider extends ServiceProvider
         $this->app->singleton(PortRepositoryInterface::class, LibreNmsPortRepository::class);
         $this->app->singleton(GrapherDashboardPolicy::class);
         $this->app->singleton(DocumentValidator::class);
+        $this->app->singleton(AssetStorageService::class);
+        $this->app->singleton(GdPngRenderer::class);
 
         $this->app->singleton(RrdSeriesFetcher::class, static fn (): RrdSeriesFetcher => new RrdSeriesFetcher(
             rrdDir: LibreNmsBridge::rrdDir(),
@@ -48,7 +53,7 @@ class GrapherServiceProvider extends ServiceProvider
             return new SeriesAggregator(
                 ports: $ports,
                 rrdFetcher: $fetcher,
-                stalenessSeconds: (int) config('grapher.staleness_seconds', 360),
+                stalenessSeconds: (int) config('grapher.staleness_seconds', 0),
                 maxCustomDays: (int) config('grapher.max_custom_days', 31),
                 rrdConcurrency: max(1, (int) config('grapher.rrd_concurrency', 4)),
             );
@@ -79,7 +84,9 @@ class GrapherServiceProvider extends ServiceProvider
         Gate::policy(GrapherDashboard::class, GrapherDashboardPolicy::class);
 
         // Never run permission DB writes during LibreNMS CLI/poller/discovery execution
-        if (! $this->app->runningInConsole()) {
+        if ($this->app->runningInConsole()) {
+            $this->commands([SyncAssetsCommand::class]);
+        } else {
             LibreNmsBridge::ensureEditPermissionExists();
         }
     }

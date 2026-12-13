@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string $scale_name
  * @property string $y_axis_mode
  * @property bool $show_95th
+ * @property int|null $icon_asset_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read GrapherDashboard $dashboard
@@ -45,6 +46,7 @@ class GrapherPanel extends Model
         'scale_name',
         'y_axis_mode',
         'show_95th',
+        'icon_asset_id',
     ];
 
     /**
@@ -59,6 +61,7 @@ class GrapherPanel extends Model
             'port_ids_json' => 'array',
             'capacity_bps' => 'float',
             'show_95th' => 'boolean',
+            'icon_asset_id' => 'integer',
         ];
     }
 
@@ -99,6 +102,7 @@ class GrapherPanel extends Model
             show95th: (bool) $this->show_95th,
             colSpan: max(1, min(4, (int) $this->col_span)),
             id: $this->id,
+            iconAssetId: $this->icon_asset_id !== null && $this->icon_asset_id > 0 ? (int) $this->icon_asset_id : null,
         );
     }
 }

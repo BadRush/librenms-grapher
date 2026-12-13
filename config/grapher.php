@@ -12,6 +12,7 @@ return [
     'cache_stale_seconds' => (int) env('GRAPHER_CACHE_STALE_SECONDS', 120),
     'rrd_timeout_seconds' => (int) env('GRAPHER_RRD_TIMEOUT_SECONDS', 5),
     'rrd_concurrency' => (int) env('GRAPHER_RRD_CONCURRENCY', 4),
-    'staleness_seconds' => (int) env('GRAPHER_STALENESS_SECONDS', 360),
+    // 0 = auto (2 x RRD step + 60s grace). Set > 0 to force a fixed threshold in seconds.
+    'staleness_seconds' => (int) env('GRAPHER_STALENESS_SECONDS', 0),
     'max_custom_days' => (int) env('GRAPHER_MAX_CUSTOM_DAYS', 31),
 ];

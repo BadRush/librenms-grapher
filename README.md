@@ -29,8 +29,11 @@ Instead of cluttered dashboards or static images, it renders sharp **`uPlot` Can
 - **Symmetric Capacity & Threshold Scales**:
   - Auto `ifSpeed` detection (or summed `ifSpeed` on aggregates) plus manual symmetric `Capacity / Speed` (`inBps === outBps`).
   - Built-in **`Clean`** and **`DEFAULT`** utilization color scales matching `weathermap-v2`.
-- **Right-Click PNG Snapshot**:
+- **Right-Click PNG Snapshot & Server `.png` Endpoints**:
   - Right-click any graph card to **`Copy Graph (.png)`** directly to clipboard or **`Save Graph (.png)`** for incident & NOC reports.
+  - Embed live server-rendered PNGs directly into LibreNMS **External Images** dashboard widgets via `/grapher/tv/{slug}.png` (full grid) or `/grapher/tv/{slug}/panel/{id}.png` (single panel).
+- **Vendor Icons Beside Graph Titles**:
+  - Upload raster vendor logos (`PNG`, `JPEG`, `WebP` — SVG strictly rejected) or drop them into `storage/app/grapher/assets/vendors/` and sync via UI or `php artisan grapher:sync-assets`, rendered with full parity across TV Display, right-click PNG, and server `.png`.
 - **Visual Web Builder & TV Display Tokens**:
   - Authenticated builder inside LibreNMS with searchable port autocomplete (`hostname`, `ifName`, `ifAlias`), JSON Export/Import, and revocable read-only **TV Display Tokens** (`SHA-256`, constant-time verification) so unattended NOC TVs never hit session timeouts.
 

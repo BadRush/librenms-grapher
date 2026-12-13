@@ -109,3 +109,69 @@ export function computeNanGaps(
 
     return gaps;
 }
+
+const TICK_INTERVAL_SEC: Record<string, number> = {
+    '15m': 300,
+    '1h': 600,
+    '3h': 1800,
+    '6h': 3600,
+    '12h': 7200,
+    '24h': 14400,
+    '48h': 28800,
+    '7d': 86400,
+};
+
+export function tickIntervalFor(range: string, spanSec: number): number {
+    const preset = TICK_INTERVAL_SEC[range];
+    if (preset !== undefined) {
+        return preset;
+    }
+
+    const steps = [300, 600, 1800, 3600, 7200, 14400, 28800, 43200, 86400, 172800, 604800];
+    return steps.find((s) => spanSec / s <= 8) ?? 604800;
+}
+
+function tzOffsetSeconds(unixSec: number, timezone: string): number {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+    }).formatToParts(new Date(unixSec * 1000));
+
+    const get = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? 0);
+    const localAsUtcSec = Math.floor(
+        Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second')) / 1000,
+    );
+
+    return localAsUtcSec - Math.floor(unixSec);
+}
+
+/**
+ * Compute round, timezone-aligned X-axis split timestamps (e.g. 08:00, 09:00 WIB).
+ */
+export function computeTimeSplits(
+    min: number,
+    max: number,
+    range: string,
+    timezone: string,
+): number[] {
+    if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
+        return [];
+    }
+
+    const interval = tickIntervalFor(range, max - min);
+    const offset = tzOffsetSeconds(min, timezone);
+    const first = Math.ceil((min + offset) / interval) * interval - offset;
+    const out: number[] = [];
+
+    for (let t = first; t <= max; t += interval) {
+        out.push(t);
+    }
+
+    return out;
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     computeNanGaps,
+    computeTimeSplits,
     formatAxisTick,
     formatBps,
     formatCapacity,
@@ -38,5 +39,48 @@ describe('format utilities', () => {
         expect(formatAxisTick(sec, '3h', 'Asia/Jakarta')).toBe('15:05');
         expect(formatLiveClock(new Date(sec * 1000), 'Asia/Jakarta')).toBe('12 Dec 2026 · 15:05:09');
         expect(formatDateTimeLocal(new Date(sec * 1000), 'Asia/Jakarta')).toBe('2026-12-12T15:05');
+    });
+
+    it('computes round timezone-aligned X-axis splits per range', () => {
+        // 2026-12-13 07:03:00..13:03:00 WIB (UTC+7)
+        const min = Math.floor(Date.UTC(2026, 11, 13, 0, 3, 0) / 1000);
+        const max6h = min + 6 * 3600;
+        const splits6h = computeTimeSplits(min, max6h, '6h', 'Asia/Jakarta');
+        expect(splits6h.map((s) => formatAxisTick(s, '6h', 'Asia/Jakarta'))).toEqual([
+            '08:00',
+            '09:00',
+            '10:00',
+            '11:00',
+            '12:00',
+            '13:00',
+        ]);
+
+        const max3h = min + 3 * 3600;
+        const splits3h = computeTimeSplits(min, max3h, '3h', 'Asia/Jakarta');
+        expect(splits3h.map((s) => formatAxisTick(s, '3h', 'Asia/Jakarta'))).toEqual([
+            '07:30',
+            '08:00',
+            '08:30',
+            '09:00',
+            '09:30',
+            '10:00',
+        ]);
+
+        const max15m = min + 15 * 60;
+        const splits15m = computeTimeSplits(min, max15m, '15m', 'Asia/Jakarta');
+        expect(splits15m.map((s) => formatAxisTick(s, '15m', 'Asia/Jakarta'))).toEqual([
+            '07:05',
+            '07:10',
+            '07:15',
+        ]);
+
+        const max7d = min + 7 * 86400;
+        const splits7d = computeTimeSplits(min, max7d, '7d', 'Asia/Jakarta');
+        expect(splits7d.length).toBe(7);
+        expect(formatAxisTick(splits7d[0]!, '7d', 'Asia/Jakarta')).toBe('14/12 00:00');
+
+        const customSplits = computeTimeSplits(min, min + 10 * 3600, 'custom', 'Asia/Jakarta');
+        expect(customSplits.length).toBeLessThanOrEqual(8);
+        expect(customSplits.length).toBeGreaterThanOrEqual(3);
     });
 });

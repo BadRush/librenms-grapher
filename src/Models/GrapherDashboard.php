@@ -144,6 +144,7 @@ class GrapherDashboard extends Model
                 'scale_name' => $panel->scaleName,
                 'y_axis_mode' => $panel->yAxisMode,
                 'show_95th' => $panel->show95th,
+                'icon_asset_id' => $panel->iconAssetId,
             ]);
         }
         $this->unsetRelation('panels');

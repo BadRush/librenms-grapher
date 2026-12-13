@@ -56,7 +56,15 @@ function handleDoubleClick(): void {
     >
         <div class="h-[2px] w-full" :style="{ backgroundColor: panel.scaleColor }"></div>
         <div class="px-3 py-1.5 flex items-center justify-between gap-2 border-b border-[var(--lg-border)]">
-            <span class="text-xs font-semibold truncate text-[var(--lg-fg)]">{{ panel.title }}</span>
+            <div class="flex items-center gap-1.5 min-w-0">
+                <img
+                    v-if="panel.iconUrl"
+                    :src="panel.iconUrl"
+                    alt=""
+                    class="w-4 h-4 object-contain shrink-0 rounded-sm"
+                />
+                <span class="text-xs font-semibold truncate text-[var(--lg-fg)]">{{ panel.title }}</span>
+            </div>
             <span class="text-xs tabular-nums shrink-0 font-semibold" :style="{ color: panel.scaleColor }">
                 {{ statusLabel }}
             </span>

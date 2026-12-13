@@ -137,10 +137,18 @@ To prevent browser sessions from expiring on Raspberry Pi / Mini PC / Smart TV d
 | Visual State | Meaning | Behavior |
 | :--- | :--- | :--- |
 | **`DEVICE DOWN · 0%`** (Red border & `0 bps` flatline) | LibreNMS reports device or port `DOWN` | Shows exact drop to `0 bps`; healthy cards stay normal |
-| **`STALE Xm` + `NO DATA` amber band** | SNMP timeout or `rrdcached` delay (`NaN` in RRD) | Graph breaks cleanly instead of dropping falsely to `0` |
+| **`STALE Xm` + `NO DATA` amber band** | SNMP timeout or `rrdcached` delay (`NaN` in RRD beyond `2 × step + 60s`) | Graph breaks cleanly instead of dropping falsely to `0`; `Cur` shows `--` |
 | **`OFFLINE` in Topbar + trailing amber band** | TV browser cannot reach LibreNMS API | Retains last rendered curves on screen and retries automatically |
 
-### Copying Graphs for Reports
+> **Note on RRD resolution & staleness**: LibreNMS polls every 5 minutes (`300s`) by default, so each point on the graph represents a 5-minute RRD bucket. `GRAPHER_STALENESS_SECONDS` defaults to `0` (auto = `2 × RRD step + 60s`, i.e., 11 minutes for 5-minute polling); set a positive integer in `.env` if you want a fixed override.
+
+### Copying Graphs for Reports & LibreNMS Dashboard Widgets (`.png`)
+
+- **Right-click PNG**: Right-click any card on the TV display to **Copy Graph (.png)** or **Save Graph (.png)**.
+- **LibreNMS External Images Widget**:
+  1. Add an **External Images** widget on your LibreNMS Home Dashboard.
+  2. Set the image URL to `/grapher/tv/{slug}.png?token=...` (full dashboard) or `/grapher/tv/{slug}/panel/{id}.png?token=...` (single panel). Optional query parameters: `&range=3h`, `&theme=light` or `&theme=dark`.
+- **Vendor Icons**: Upload `PNG/JPG/WebP` logos in **Panel Inspector → Vendor Icon**, or drop files into `storage/app/grapher/assets/vendors/` and click **Sync vendors/** (or run `php artisan grapher:sync-assets`).
 - **Right-click any graph card** on the TV Display and click **`Copy Graph (.png)`** (or **`Save Graph (.png)`**).
 - The exported PNG includes the card title, capacity/utilization, active timeframe, crisp chart, and `Cur / Avg / Max / 95th` stats on a solid background, ready to paste into incident reports, Telegram/Slack, or documents.
 - **Operator Shortcut**: `Double-Click` any Single Port card to open that port's native LibreNMS detail page in a new tab.

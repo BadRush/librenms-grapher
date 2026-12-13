@@ -25,6 +25,7 @@ export interface CapacityDef {
 export interface PanelDef {
     id: number | null;
     title: string;
+    iconAssetId?: number | null;
     type: PanelType;
     portIds: number[];
     overlayMetric: OverlayMetric;
@@ -33,6 +34,16 @@ export interface PanelDef {
     yAxisMode: YAxisMode;
     show95th: boolean;
     colSpan: number;
+}
+
+export interface VendorAssetItem {
+    id: number;
+    kind: string;
+    name: string;
+    mime: string;
+    width: number;
+    height: number;
+    url: string;
 }
 
 export interface DashboardDef {
@@ -72,6 +83,8 @@ export interface OverlaySeriesItem {
 export interface PanelTelemetry {
     id: number | null;
     title: string;
+    iconAssetId?: number | null;
+    iconUrl?: string | null;
     type: PanelType;
     overlayMetric?: OverlayMetric;
     yAxisMode: YAxisMode;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { formatLiveClock } from '@/shared/format';
+import { formatDateTimeLocal, formatLiveClock } from '@/shared/format';
 
 const props = defineProps<{
     title: string;
@@ -44,8 +44,8 @@ function chooseMore(range: string): void {
     if (range === 'custom') {
         const now = new Date();
         const past = new Date(now.getTime() - 8 * 3600 * 1000);
-        customTo.value = now.toISOString().slice(0, 16);
-        customFrom.value = past.toISOString().slice(0, 16);
+        customTo.value = formatDateTimeLocal(now, props.timezone);
+        customFrom.value = formatDateTimeLocal(past, props.timezone);
         customOpen.value = true;
         return;
     }

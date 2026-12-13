@@ -50,6 +50,7 @@ class GrapherServiceProvider extends ServiceProvider
                 rrdFetcher: $fetcher,
                 stalenessSeconds: (int) config('grapher.staleness_seconds', 360),
                 maxCustomDays: (int) config('grapher.max_custom_days', 31),
+                rrdConcurrency: max(1, (int) config('grapher.rrd_concurrency', 4)),
             );
         });
     }

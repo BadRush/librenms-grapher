@@ -70,6 +70,108 @@ final class RrdSeriesFetcher
     }
 
     /**
+     * Fetch multiple RRD files concurrently using a bounded process pool (default max 4)
+     * to cut multi-port dashboard latency without overloading disk I/O or rrdcached.
+     *
+     * @param  array<int, string>  $pathsByKey  keyed by port_id
+     * @return array<int, RrdSeries>
+     */
+    public function fetchMany(
+        array $pathsByKey,
+        int $start,
+        int $end,
+        int $concurrency = 4,
+        string $dsIn = 'INOCTETS',
+        string $dsOut = 'OUTOCTETS',
+        string $cf = 'AVERAGE',
+    ): array {
+        if ($pathsByKey === []) {
+            return [];
+        }
+
+        $maxConcurrent = max(1, min(16, $concurrency));
+        $safeEnd = max($start + 60, $end);
+        $isRemoteDaemon = $this->rrdcached !== null
+            && $this->rrdcached !== ''
+            && ! str_starts_with($this->rrdcached, 'unix:')
+            && ! str_starts_with($this->rrdcached, '/');
+
+        $results = [];
+        /** @var list<array{key: int, args: list<string>}> $queue */
+        $queue = [];
+
+        foreach ($pathsByKey as $key => $relativePath) {
+            $resolved = $this->resolveSafePath($relativePath);
+            if ($resolved === null) {
+                $results[$key] = RrdSeries::empty('Invalid or out-of-bounds RRD path.');
+
+                continue;
+            }
+            if (! $isRemoteDaemon && ! is_file($resolved)) {
+                $results[$key] = RrdSeries::empty("RRD file not found: {$relativePath}");
+
+                continue;
+            }
+
+            $args = [
+                $this->rrdtoolBin,
+                'fetch',
+                $isRemoteDaemon ? ltrim($relativePath, '/') : $resolved,
+                $cf,
+                '--start',
+                (string) $start,
+                '--end',
+                (string) $safeEnd,
+            ];
+            if ($this->rrdcached !== null && $this->rrdcached !== '') {
+                $args[] = '--daemon';
+                $args[] = $this->rrdcached;
+            }
+            $queue[] = ['key' => $key, 'args' => $args];
+        }
+
+        /** @var array<int, Process> $running */
+        $running = [];
+
+        while ($queue !== [] || $running !== []) {
+            while (count($running) < $maxConcurrent && $queue !== []) {
+                $job = array_shift($queue);
+                $proc = new Process($job['args']);
+                $proc->setTimeout(max(2, $this->timeoutSeconds));
+                $proc->start();
+                $running[$job['key']] = $proc;
+            }
+
+            $finishedAny = false;
+            foreach ($running as $key => $proc) {
+                try {
+                    $proc->checkTimeout();
+                } catch (\Throwable $e) {
+                    $results[$key] = RrdSeries::empty('rrdtool fetch timed out: '.$e->getMessage());
+                    unset($running[$key]);
+                    $finishedAny = true;
+
+                    continue;
+                }
+
+                if (! $proc->isRunning()) {
+                    $results[$key] = $proc->isSuccessful()
+                        ? self::parseFetchOutput($proc->getOutput(), $dsIn, $dsOut)
+                        : RrdSeries::empty('rrdtool fetch failed: '.trim($proc->getErrorOutput()));
+                    unset($running[$key]);
+                    $finishedAny = true;
+                }
+            }
+
+            if (! $finishedAny) {
+                usleep(5000);
+            }
+        }
+
+        return $results;
+    }
+
+    /**
      * Resolve a relative RRD path strictly within `$this->rrdDir`. Returns null on traversal attempts.
      */
     public function resolveSafePath(string $relativePath): ?string

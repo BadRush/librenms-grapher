@@ -1,7 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import type { BuilderBootstrap, DashboardDef, PanelDef } from '@/shared/types';
 import PanelInspector from '@/builder/components/PanelInspector.vue';
+
+interface PlaylistTokenItem {
+    id: number;
+    name: string;
+    dashboardIds: number[];
+    enabled: boolean;
+}
 
 const props = defineProps<{
     bootstrap: BuilderBootstrap;
@@ -203,6 +210,115 @@ async function applyImportJson(): Promise<void> {
         setStatus('Invalid JSON');
     }
 }
+
+async function duplicateDashboard(): Promise<void> {
+    const dash = activeDashboard.value;
+    if (!dash.id) return;
+    const res = await fetch(`${props.bootstrap.routes.apiBase}/dashboards/${dash.slug}/duplicate`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+        credentials: 'same-origin',
+    });
+    const json = (await res.json()) as { dashboard?: DashboardDef; message?: string };
+    if (!res.ok || !json.dashboard) {
+        setStatus(json.message ?? 'Duplicate failed');
+        return;
+    }
+    dashboards.value.push(json.dashboard);
+    activeIndex.value = dashboards.value.length - 1;
+    selectedPanelIdx.value = 0;
+    setStatus('Duplicated dashboard');
+}
+
+async function deleteDashboard(): Promise<void> {
+    const dash = activeDashboard.value;
+    if (!dash.id) {
+        if (dashboards.value.length > 1) {
+            dashboards.value.splice(activeIndex.value, 1);
+            activeIndex.value = Math.max(0, activeIndex.value - 1);
+        }
+        return;
+    }
+    if (!window.confirm(`Delete dashboard "${dash.title}"?`)) {
+        return;
+    }
+    const res = await fetch(`${props.bootstrap.routes.apiBase}/dashboards/${dash.slug}`, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+        credentials: 'same-origin',
+    });
+    if (!res.ok) {
+        setStatus('Delete failed');
+        return;
+    }
+    dashboards.value.splice(activeIndex.value, 1);
+    if (dashboards.value.length === 0) {
+        dashboards.value.push(createBlankDashboard());
+    }
+    activeIndex.value = Math.max(0, Math.min(activeIndex.value, dashboards.value.length - 1));
+    selectedPanelIdx.value = 0;
+    setStatus('Dashboard deleted');
+}
+
+const playlistTokens = ref<PlaylistTokenItem[]>([]);
+const playlistName = ref('');
+const playlistSelectedIds = ref<number[]>([]);
+const playlistUrlPlain = ref<string | null>(null);
+
+async function loadPlaylistTokens(): Promise<void> {
+    if (!props.bootstrap.canEdit) return;
+    const res = await fetch(`${props.bootstrap.routes.apiBase}/tv-tokens`, {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+    });
+    if (!res.ok) return;
+    const json = (await res.json()) as { tokens: PlaylistTokenItem[] };
+    playlistTokens.value = json.tokens;
+}
+
+async function createPlaylistToken(): Promise<void> {
+    if (!playlistName.value.trim() || playlistSelectedIds.value.length === 0) {
+        setStatus('Enter playlist name and select at least 1 saved dashboard.');
+        return;
+    }
+    const res = await fetch(`${props.bootstrap.routes.apiBase}/tv-tokens`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': csrfToken(),
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+            name: playlistName.value.trim(),
+            dashboardIds: playlistSelectedIds.value,
+        }),
+    });
+    const json = (await res.json()) as { item?: PlaylistTokenItem; tvUrl?: string; message?: string };
+    if (!res.ok || !json.item) {
+        setStatus(json.message ?? 'Failed to create playlist token');
+        return;
+    }
+    playlistTokens.value.push(json.item);
+    playlistUrlPlain.value = json.tvUrl ?? null;
+    playlistName.value = '';
+    setStatus('Playlist TV Token created');
+}
+
+async function deletePlaylistToken(id: number): Promise<void> {
+    const res = await fetch(`${props.bootstrap.routes.apiBase}/tv-tokens/${id}`, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+        credentials: 'same-origin',
+    });
+    if (!res.ok) return;
+    playlistTokens.value = playlistTokens.value.filter((t) => t.id !== id);
+    setStatus('Playlist token revoked');
+}
+
+onMounted(() => {
+    void loadPlaylistTokens();
+});
 </script>
 
 <template>
@@ -223,6 +339,22 @@ async function applyImportJson(): Promise<void> {
                     >
                         Open TV Display
                     </a>
+                    <button
+                        v-if="bootstrap.canEdit && activeDashboard.id"
+                        type="button"
+                        class="px-3 py-1.5 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] hover:bg-[var(--lg-accent)] font-medium"
+                        @click="duplicateDashboard"
+                    >
+                        Duplicate
+                    </button>
+                    <button
+                        v-if="bootstrap.canEdit && activeDashboard.id"
+                        type="button"
+                        class="px-3 py-1.5 rounded-md border border-red-500/40 text-red-400 hover:bg-red-500/10 font-medium"
+                        @click="deleteDashboard"
+                    >
+                        Delete
+                    </button>
                     <button
                         v-if="bootstrap.canEdit"
                         type="button"
@@ -354,6 +486,51 @@ async function applyImportJson(): Promise<void> {
                             <button type="button" class="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] hover:bg-[var(--lg-accent)] text-xs font-medium" @click="jsonModal = { mode: 'import', text: '' }">
                                 Import JSON
                             </button>
+                        </div>
+
+                        <!-- Playlist TV Tokens (Multi-Dashboard Carousel) -->
+                        <div v-if="bootstrap.canEdit" class="pt-2 border-t border-[var(--lg-border)] space-y-2">
+                            <span class="font-medium block">Playlist TV Tokens (Multi-Dashboard)</span>
+                            <input
+                                v-model="playlistName"
+                                type="text"
+                                placeholder="e.g. NOC Wall TV-1"
+                                class="w-full rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1.5 text-xs"
+                            />
+                            <div class="max-h-24 overflow-y-auto space-y-1">
+                                <label
+                                    v-for="d in dashboards.filter((x) => Boolean(x.id))"
+                                    :key="d.id"
+                                    class="flex items-center gap-1.5 cursor-pointer text-xs text-[var(--lg-muted)]"
+                                >
+                                    <input v-model="playlistSelectedIds" type="checkbox" :value="d.id" />
+                                    <span class="truncate text-[var(--lg-fg)]">{{ d.title }}</span>
+                                </label>
+                            </div>
+                            <button
+                                type="button"
+                                class="w-full px-2.5 py-1.5 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] hover:bg-[var(--lg-accent)] text-xs font-medium"
+                                @click="createPlaylistToken"
+                            >
+                                + Create Playlist Token
+                            </button>
+                            <input
+                                v-if="playlistUrlPlain"
+                                type="text"
+                                readonly
+                                :value="playlistUrlPlain"
+                                class="w-full rounded-md border border-green-500/50 bg-[var(--lg-bg)] px-2 py-1 text-xs tabular-nums text-green-400"
+                            />
+                            <div v-if="playlistTokens.length > 0" class="space-y-1">
+                                <div
+                                    v-for="tok in playlistTokens"
+                                    :key="tok.id"
+                                    class="flex items-center justify-between gap-2 rounded border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1 text-xs"
+                                >
+                                    <span class="truncate">{{ tok.name }} ({{ tok.dashboardIds.length }})</span>
+                                    <button type="button" class="text-red-400 hover:underline shrink-0" @click="deletePlaylistToken(tok.id)">Revoke</button>
+                                </div>
+                            </div>
                         </div>
                     </section>
                 </aside>

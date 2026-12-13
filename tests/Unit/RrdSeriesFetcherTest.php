@@ -84,6 +84,16 @@ OUT;
             self::assertNotEmpty($series->timestamps);
             self::assertNotNull($series->latestValidTimestamp());
             self::assertEqualsWithDelta(1_000_000_000.0, $series->inBps[0] ?? 0.0, 1000.0);
+
+            $batch = $fetcher->fetchMany([
+                101 => 'rtr-border1/port-id101.rrd',
+                999 => '../etc/passwd',
+            ], $base - 60, $base + 60, concurrency: 2);
+
+            self::assertArrayHasKey(101, $batch);
+            self::assertArrayHasKey(999, $batch);
+            self::assertNull($batch[101]->error);
+            self::assertNotNull($batch[999]->error);
         } finally {
             @unlink($rrdFile);
             @rmdir($dir.'/rtr-border1');

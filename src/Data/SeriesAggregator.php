@@ -38,6 +38,7 @@ final class SeriesAggregator
         private readonly RrdSeriesFetcher $rrdFetcher,
         private readonly int $stalenessSeconds = 360,
         private readonly int $maxCustomDays = 31,
+        private readonly int $rrdConcurrency = 4,
     ) {}
 
     /**
@@ -81,9 +82,21 @@ final class SeriesAggregator
         }
 
         $allSnapshots = $allPortIds !== [] ? $this->ports->findMany(array_values($allPortIds)) : [];
+        $pathsByPort = [];
+        foreach ($allSnapshots as $portId => $snap) {
+            $pathsByPort[$portId] = $snap->rrdRelativePath();
+        }
+
+        $rawSeriesByPort = $this->rrdFetcher->fetchMany(
+            pathsByKey: $pathsByPort,
+            start: $window['start'],
+            end: $window['end'],
+            concurrency: $this->rrdConcurrency,
+        );
+
         $allSeries = [];
         foreach ($allSnapshots as $portId => $snap) {
-            $rrd = $this->rrdFetcher->fetch($snap->rrdRelativePath(), $window['start'], $window['end']);
+            $rrd = $rawSeriesByPort[$portId] ?? RrdSeries::empty('Missing RRD series.');
             $allSeries[$portId] = $this->patchTrailingLiveCounter($rrd, $snap, $now);
         }
 

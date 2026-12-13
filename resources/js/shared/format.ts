@@ -70,6 +70,22 @@ export function formatLiveClock(date: Date, timezone: string): string {
     return `${get('day')} ${get('month')} ${get('year')} · ${get('hour')}:${get('minute')}:${get('second')}`;
 }
 
+export function formatDateTimeLocal(date: Date, timezone: string): string {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+    }).formatToParts(date);
+
+    const get = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
+
+    return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+}
+
 export function computeNanGaps(
     timestamps: number[],
     values: Array<number | null>,

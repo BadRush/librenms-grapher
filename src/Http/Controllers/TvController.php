@@ -6,6 +6,7 @@ namespace BadRush\Grapher\Http\Controllers;
 
 use BadRush\Grapher\Data\SeriesAggregator;
 use BadRush\Grapher\Models\GrapherDashboard;
+use BadRush\Grapher\Models\GrapherTvToken;
 use BadRush\Grapher\Support\AssetManifest;
 use BadRush\Grapher\Support\LibreNmsBridge;
 use Illuminate\Contracts\View\View;
@@ -28,17 +29,39 @@ final class TvController extends Controller
         $token = $request->query('token');
         $tokenParam = is_string($token) && $token !== '' ? $token : null;
 
+        $authMode = (string) $request->attributes->get('grapher.tv_auth_mode', 'user');
+        $playlistToken = $request->attributes->get('grapher.tv_token');
+
         $carouselSlides = [];
         if ($doc->carouselEnabled) {
-            /** @var Collection<int, GrapherDashboard> $allSlides */
-            $allSlides = GrapherDashboard::query()->orderBy('title')->get(['slug', 'title']);
-            $carouselSlides = $allSlides
-                ->map(static fn (GrapherDashboard $d): array => [
-                    'slug' => $d->slug,
-                    'title' => $d->title,
-                ])
-                ->values()
-                ->all();
+            if ($authMode === 'playlist' && $playlistToken instanceof GrapherTvToken) {
+                $allowedIds = $playlistToken->allowedDashboardIds();
+                if ($allowedIds !== []) {
+                    /** @var Collection<int, GrapherDashboard> $allSlides */
+                    $allSlides = GrapherDashboard::query()
+                        ->whereIn('id', $allowedIds)
+                        ->orderBy('title')
+                        ->get(['slug', 'title']);
+                    $carouselSlides = $allSlides
+                        ->map(static fn (GrapherDashboard $d): array => [
+                            'slug' => $d->slug,
+                            'title' => $d->title,
+                        ])
+                        ->values()
+                        ->all();
+                }
+            } elseif ($authMode === 'user') {
+                /** @var Collection<int, GrapherDashboard> $allSlides */
+                $allSlides = GrapherDashboard::query()->orderBy('title')->get(['slug', 'title']);
+                $carouselSlides = $allSlides
+                    ->map(static fn (GrapherDashboard $d): array => [
+                        'slug' => $d->slug,
+                        'title' => $d->title,
+                    ])
+                    ->values()
+                    ->all();
+            }
+            // Per-dashboard token intentionally keeps carouselSlides empty to avoid 403 redirects.
         }
 
         return view('grapher::tv', [
@@ -51,7 +74,7 @@ final class TvController extends Controller
                 'defaultTimeframe' => $doc->defaultTimeframe,
                 'refreshSeconds' => $doc->refreshSeconds,
                 'theme' => $doc->theme,
-                'carouselEnabled' => $doc->carouselEnabled,
+                'carouselEnabled' => $doc->carouselEnabled && count($carouselSlides) > 1,
                 'carouselIntervalSeconds' => $doc->carouselIntervalSeconds,
                 'carouselSlides' => $carouselSlides,
                 'timezone' => LibreNmsBridge::timezone(),
@@ -73,6 +96,7 @@ final class TvController extends Controller
         $to = is_numeric($toRaw) ? (int) $toRaw : null;
 
         $ttl = max(0, (int) config('grapher.cache_ttl_seconds', 30));
+        $staleTtl = max($ttl + 1, (int) config('grapher.cache_stale_seconds', 120));
         $now = time();
 
         if ($ttl === 0 || ($from !== null && $to !== null)) {
@@ -82,21 +106,15 @@ final class TvController extends Controller
         }
 
         $updatedTs = $dashboard->updated_at !== null ? $dashboard->updated_at->timestamp : 0;
-        $cacheKey = sprintf(
-            'grapher:tv:%d:%d:%s:%d',
-            $dashboard->id,
-            $updatedTs,
-            $range,
-            intdiv($now, $ttl),
-        );
+        $cacheKey = sprintf('grapher:tv:%d:%d:%s', $dashboard->id, $updatedTs, $range);
 
         /** @var array<string, mixed> $payload */
-        $payload = Cache::remember($cacheKey, $ttl, fn (): array => $this->aggregator->buildDashboardTelemetry(
+        $payload = Cache::flexible($cacheKey, [$ttl, $staleTtl], fn (): array => $this->aggregator->buildDashboardTelemetry(
             doc: $doc,
             range: $range,
             from: null,
             to: null,
-            now: $now,
+            now: time(),
         ));
 
         return response()->json($payload);

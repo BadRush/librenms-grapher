@@ -228,6 +228,15 @@ function buildOptions(width: number, height: number): uPlot.Options {
     };
 }
 
+let lastStructureKey = '';
+
+function computeStructureKey(): string {
+    const overlaySig = props.panel.overlaySeries
+        ? props.panel.overlaySeries.map((s) => `${s.color}:${s.dashed ? 1 : 0}`).join(',')
+        : 'std';
+    return `${props.theme}|${props.panel.type}|${props.panel.yAxisMode}|${props.panel.show95th ? 1 : 0}|${overlaySig}`;
+}
+
 function mountPlot(): void {
     const el = containerEl.value;
     if (!el) return;
@@ -239,6 +248,7 @@ function mountPlot(): void {
     const rect = el.getBoundingClientRect();
     const w = rect.width > 0 ? rect.width : 360;
     const h = rect.height > 0 ? rect.height : 176;
+    lastStructureKey = computeStructureKey();
     plot = new uPlot(buildOptions(w, h), buildAlignedData(), el);
 }
 
@@ -261,7 +271,12 @@ onMounted(() => {
 watch(
     () => [props.panel, props.theme, props.rangeLabel],
     () => {
-        mountPlot();
+        const nextKey = computeStructureKey();
+        if (plot && nextKey === lastStructureKey) {
+            plot.setData(buildAlignedData(), true);
+        } else {
+            mountPlot();
+        }
     },
     { deep: true },
 );

@@ -6,6 +6,7 @@ use BadRush\Grapher\Http\Controllers\BundleController;
 use BadRush\Grapher\Http\Controllers\DashboardController;
 use BadRush\Grapher\Http\Controllers\LookupController;
 use BadRush\Grapher\Http\Controllers\TvController;
+use BadRush\Grapher\Http\Controllers\TvTokenController;
 use BadRush\Grapher\Http\Middleware\TvTokenOrAuth;
 use Illuminate\Support\Facades\Route;
 
@@ -30,6 +31,10 @@ Route::middleware(['web', 'auth'])->prefix('grapher')->name('grapher.')->group(f
         Route::get('/dashboards/{dashboard:slug}/export', [DashboardController::class, 'apiExport'])->name('dashboards.export');
         Route::post('/dashboards/{dashboard:slug}/token/rotate', [DashboardController::class, 'apiRotateToken'])->name('dashboards.token.rotate');
         Route::delete('/dashboards/{dashboard:slug}/token', [DashboardController::class, 'apiRevokeToken'])->name('dashboards.token.revoke');
+
+        Route::get('/tv-tokens', [TvTokenController::class, 'index'])->name('tv-tokens.index');
+        Route::post('/tv-tokens', [TvTokenController::class, 'store'])->name('tv-tokens.store');
+        Route::delete('/tv-tokens/{tvToken}', [TvTokenController::class, 'destroy'])->name('tv-tokens.destroy');
 
         Route::get('/lookup/ports', [LookupController::class, 'ports'])
             ->middleware('throttle:60,1')

@@ -20,6 +20,9 @@ const contextMenu = ref<{ x: number; y: number; panel: PanelTelemetry } | null>(
 let refreshTimer: number | null = null;
 let cursorTimer: number | null = null;
 let carouselTimer: number | null = null;
+let activeController: AbortController | null = null;
+let offlineTrailingAppended = false;
+let lastSyncSec = Math.floor(Date.now() / 1000);
 
 const gridClass = computed(() => {
     const cols = props.bootstrap.layoutCols;
@@ -44,38 +47,79 @@ function buildFetchUrl(): string {
 }
 
 async function fetchTelemetry(): Promise<void> {
+    if (activeController) {
+        activeController.abort('superseded');
+    }
+    const controller = new AbortController();
+    activeController = controller;
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+        timedOut = true;
+        controller.abort('timeout');
+    }, 12_000);
+
     try {
         const res = await fetch(buildFetchUrl(), {
             headers: { Accept: 'application/json' },
             credentials: 'same-origin',
+            signal: controller.signal,
         });
         if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
         }
         const payload = (await res.json()) as TvTelemetryPayload;
+        if (activeController !== controller) {
+            return;
+        }
         panels.value = payload.panels;
         isOffline.value = false;
+        offlineTrailingAppended = false;
+        lastSyncSec = payload.generatedAt || Math.floor(Date.now() / 1000);
     } catch {
-        // Keep last rendered graphs visible and mark trailing window as OFFLINE
+        // Ignore superseded request cancellations (e.g., rapid range switching)
+        if (controller.signal.aborted && !timedOut) {
+            return;
+        }
+
+        // Keep last rendered graphs visible and slide 1 trailing OFFLINE point (zero array growth 24/7)
         isOffline.value = true;
         const nowSec = Math.floor(Date.now() / 1000);
+        const staleMins = Math.max(1, Math.round((nowSec - lastSyncSec) / 60));
+
         panels.value = panels.value.map((p) => {
-            const lastTs = p.timestamps[p.timestamps.length - 1] ?? nowSec;
-            const staleMins = Math.max(1, Math.round((nowSec - lastTs) / 60));
+            const ts = [...p.timestamps];
+            const inArr = p.inBps ? [...p.inBps] : undefined;
+            const outArr = p.outBps ? [...p.outBps] : undefined;
+            const overlay = p.overlaySeries?.map((s) => ({ ...s, values: [...s.values] }));
+
+            if (ts.length > 0) {
+                if (offlineTrailingAppended) {
+                    ts[ts.length - 1] = Math.max(ts[ts.length - 1] ?? nowSec, nowSec);
+                } else if (nowSec > (ts[ts.length - 1] ?? 0)) {
+                    ts.push(nowSec);
+                    inArr?.push(null);
+                    outArr?.push(null);
+                    overlay?.forEach((s) => s.values.push(null));
+                }
+            }
+
             return {
                 ...p,
                 status: 'offline',
                 scaleColor: '#f59e0b',
                 staleMinutes: staleMins,
-                timestamps: nowSec > lastTs ? [...p.timestamps, nowSec] : p.timestamps,
-                inBps: p.inBps && nowSec > lastTs ? [...p.inBps, null] : p.inBps,
-                outBps: p.outBps && nowSec > lastTs ? [...p.outBps, null] : p.outBps,
-                overlaySeries: p.overlaySeries?.map((s) => ({
-                    ...s,
-                    values: nowSec > lastTs ? [...s.values, null] : s.values,
-                })),
+                timestamps: ts,
+                inBps: inArr,
+                outBps: outArr,
+                overlaySeries: overlay,
             };
         });
+        offlineTrailingAppended = true;
+    } finally {
+        window.clearTimeout(timeoutId);
+        if (activeController === controller) {
+            activeController = null;
+        }
     }
 }
 
@@ -159,6 +203,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    activeController?.abort('unmount');
     if (refreshTimer !== null) window.clearInterval(refreshTimer);
     if (cursorTimer !== null) window.clearTimeout(cursorTimer);
     if (carouselTimer !== null) window.clearInterval(carouselTimer);

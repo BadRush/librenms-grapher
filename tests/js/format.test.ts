@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { computeNanGaps, formatAxisTick, formatBps, formatCapacity, formatLiveClock } from '@/shared/format';
+import {
+    computeNanGaps,
+    formatAxisTick,
+    formatBps,
+    formatCapacity,
+    formatDateTimeLocal,
+    formatLiveClock,
+} from '@/shared/format';
 
 describe('format utilities', () => {
     it('formats bps cleanly with null/zero handling', () => {
@@ -30,5 +37,6 @@ describe('format utilities', () => {
         const sec = Math.floor(Date.UTC(2026, 11, 12, 8, 5, 9) / 1000);
         expect(formatAxisTick(sec, '3h', 'Asia/Jakarta')).toBe('15:05');
         expect(formatLiveClock(new Date(sec * 1000), 'Asia/Jakarta')).toBe('12 Dec 2026 · 15:05:09');
+        expect(formatDateTimeLocal(new Date(sec * 1000), 'Asia/Jakarta')).toBe('2026-12-12T15:05');
     });
 });

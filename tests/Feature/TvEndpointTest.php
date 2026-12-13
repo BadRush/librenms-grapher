@@ -88,4 +88,62 @@ final class TvEndpointTest extends TestCase
 
         $this->getJson("/grapher/api/tv/noc-tv-1/data?token={$token}")->assertForbidden();
     }
+
+    public function test_playlist_token_allows_scoped_carousel_and_blocks_unlisted_dashboards(): void
+    {
+        $admin = $this->makeUser('Admin', ['admin']);
+
+        $d1 = $this->actingAs($admin)->postJson('/grapher/api/dashboards', [
+            'title' => 'Slide A',
+            'slug' => 'slide-a',
+            'carouselEnabled' => true,
+            'panels' => [['title' => 'P1', 'type' => 'single', 'portIds' => [1]]],
+        ])->assertCreated()->json('dashboard.id');
+
+        $d2 = $this->actingAs($admin)->postJson('/grapher/api/dashboards', [
+            'title' => 'Slide B',
+            'slug' => 'slide-b',
+            'carouselEnabled' => true,
+            'panels' => [['title' => 'P2', 'type' => 'single', 'portIds' => [2]]],
+        ])->assertCreated()->json('dashboard.id');
+
+        $this->actingAs($admin)->postJson('/grapher/api/dashboards', [
+            'title' => 'Private Slide C',
+            'slug' => 'slide-c',
+            'carouselEnabled' => true,
+            'panels' => [['title' => 'P3', 'type' => 'single', 'portIds' => [3]]],
+        ])->assertCreated();
+
+        $playlistRes = $this->actingAs($admin)->postJson('/grapher/api/tv-tokens', [
+            'name' => 'NOC Wall 1',
+            'dashboardIds' => [$d1, $d2],
+        ]);
+        $playlistRes->assertCreated();
+        $playlistToken = (string) $playlistRes->json('token');
+        $playlistId = (int) $playlistRes->json('item.id');
+
+        $this->app['auth']->guard()->logout();
+        $this->flushSession();
+
+        // Allowed slides succeed and carouselSlides only exposes slide-a & slide-b (not slide-c)
+        $viewRes = $this->get("/grapher/tv/slide-a?token={$playlistToken}");
+        $viewRes->assertOk();
+        $viewRes->assertSee('slide-b');
+        $viewRes->assertDontSee('slide-c');
+
+        $this->getJson("/grapher/api/tv/slide-b/data?token={$playlistToken}")->assertOk();
+
+        // Unlisted slide-c is forbidden
+        $this->getJson("/grapher/api/tv/slide-c/data?token={$playlistToken}")->assertForbidden();
+
+        // Revoking playlist token blocks access
+        $this->actingAs($admin)->deleteJson("/grapher/api/tv-tokens/{$playlistId}")
+            ->assertOk()
+            ->assertJsonPath('deleted', true);
+
+        $this->app['auth']->guard()->logout();
+        $this->flushSession();
+
+        $this->getJson("/grapher/api/tv/slide-a/data?token={$playlistToken}")->assertForbidden();
+    }
 }

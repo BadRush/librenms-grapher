@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to **`badrush/librenms-grapher`** will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.1] - 2026-12-13
+
+### Added
+- **Shared Playlist TV Tokens (`grapher_tv_tokens`)**: Multi-dashboard read-only TV tokens scoped to selected dashboards so Auto-Carousel rotates cleanly without `403` errors or session timeouts.
+- **Bounded Parallel `rrdtool fetch` Pool**: `RrdSeriesFetcher::fetchMany()` executes up to 4 concurrent `rrdtool` processes (`GRAPHER_RRD_CONCURRENCY`) to accelerate multi-port dashboards while protecting LibreNMS poller I/O.
+- **Builder `Duplicate`, `Delete`, & Playlist Token Controls**: Full dashboard lifecycle management directly in the Visual Web Builder UI.
+- **GitHub Actions CI & Release Workflows**: Automated PHP 8.4/8.5 (`Pint`, `PHPStan Level 8`, `PHPUnit` with real `rrdtool`), Node 22 (`vue-tsc`, `Vitest`, `vite build`, `git diff --exit-code dist/`), and tag-triggered GitHub Releases.
+
+### Changed
+- **Stale-While-Revalidate Caching**: `TvController::data()` now uses Laravel `Cache::flexible()` (`30s` fresh, `120s` stale grace) to prevent multi-TV cache stampedes.
+- **Poller Safety Isolation**: Batched single-query `LibreNmsPortRepository::findMany()`, per-request port/RRD deduplication in `SeriesAggregator`, `runningInConsole()` guard on permission seeding, `5s` RRD fail-fast timeout, and background-tab pause in `TvApp.vue`.
+- **Flicker-Free TV Updates**: `TimeSeriesChart.vue` now calls `uPlot.setData()` on routine telemetry refreshes instead of recreating the plot instance.
+
+### Fixed
+- Added `AbortController` + `12s` timeout to `TvApp.vue` telemetry requests and switched prolonged `OFFLINE` handling to a single sliding trailing point (zero unbounded array growth on 24/7 TVs).
+- Fixed `Custom Range` default datetime inputs in `TvTopbar.vue` to format in the configured display timezone instead of UTC.
+
+## [0.1.0] - 2026-12-12
+
+### Added
+- Initial standalone LibreNMS Plugin v2 release (`badrush/librenms-grapher`).
+- Clean NOC TV Display (`/grapher/tv/{slug}`) with `uPlot` Canvas rendering (LibreNMS-native `port_bits` style, zero glow), `3h` default timeframe (`15m`–`7d` + `Custom`), live seconds clock, `DEVICE DOWN` vs `NO DATA` vs `OFFLINE` states, and right-click `Copy/Save Graph (.png)`.
+- Support for **Single Port**, **Aggregate Sum** (step-bucket aligned totals & LACP member sums), and **Multi-Series Overlay** (`in`, `out`, `total`, `both`).
+- Visual Web Builder with `Display Settings`, symmetric `Capacity / Speed` (`ifSpeed` or manual), `Clean` & `DEFAULT` threshold scales, port search autocomplete, JSON Export/Import, and revocable TV Display Tokens.

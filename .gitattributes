@@ -1,0 +1,18 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.png binary
+
+# Keep Packagist / Composer dist archives lightweight while keeping dist/
+/.gitattributes export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/docker export-ignore
+/e2e export-ignore
+/phpstan.neon export-ignore
+/phpunit.xml export-ignore
+/pint.json export-ignore
+/playwright.config.ts export-ignore
+/tests export-ignore
+/tsconfig.json export-ignore
+/vite.config.ts export-ignore
+/vitest.config.ts export-ignore

@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  verify-php:
+    name: Verify PHP 8.4
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system packages (rrdtool)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rrdtool
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, json
+          tools: composer:v2
+          coverage: none
+
+      - run: composer validate --strict
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer lint
+      - run: composer analyse
+      - run: composer test
+
+  verify-frontend:
+    name: Verify Frontend & dist/
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Verify pre-built dist bundle matches source
+        run: |
+          npm ci
+          npm run typecheck
+          npm run test
+          npm run build
+          test -f dist/.vite/manifest.json
+          git diff --exit-code dist/
+
+  release:
+    name: Publish GitHub Release
+    needs: [verify-php, verify-frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+
+      - name: Notify Packagist (optional)
+        env:
+          PACKAGIST_USERNAME: ${{ secrets.PACKAGIST_USERNAME }}
+          PACKAGIST_API_TOKEN: ${{ secrets.PACKAGIST_API_TOKEN }}
+        run: |
+          if [ -n "$PACKAGIST_USERNAME" ] && [ -n "$PACKAGIST_API_TOKEN" ]; then
+            curl -fsS -X POST "https://packagist.org/api/update-package?username=${PACKAGIST_USERNAME}&apiToken=${PACKAGIST_API_TOKEN}" \
+              -H 'Content-Type: application/json' \
+              -d '{"repository":{"url":"https://github.com/BadRush/librenms-grapher"}}'
+          else
+            echo "Skipping Packagist API notification (PACKAGIST_USERNAME/PACKAGIST_API_TOKEN not set; use Packagist GitHub App or configure secrets)."
+          fi

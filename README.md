@@ -1,5 +1,6 @@
 # LibreNMS Grapher — Custom NOC TV Traffic Dashboard Plugin
 
+[![CI](https://github.com/BadRush/librenms-grapher/actions/workflows/ci.yml/badge.svg)](https://github.com/BadRush/librenms-grapher/actions/workflows/ci.yml)
 [![PHP Version](https://img.shields.io/badge/PHP-%5E8.4%20%7C%208.5-777BB4?logo=php&logoColor=white)](https://www.php.net/)
 [![LibreNMS](https://img.shields.io/badge/LibreNMS-26.x%2B%20Plugin%20v2-38bdf8)](https://docs.librenms.org/Extensions/Plugin-System/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](./LICENSE)
@@ -86,5 +87,6 @@ docker run --rm -u 1001:100 -e HOME=/tmp -v "$PWD:/workspace" -w /workspace node
 ## Documentation
 
 - [Step-by-Step Tutorial & Operations Guide](./docs/TUTORIAL.md)
+- [Changelog](./CHANGELOG.md)
 - [Contributing Guidelines](./CONTRIBUTING.md)
 - [MIT License](./LICENSE)

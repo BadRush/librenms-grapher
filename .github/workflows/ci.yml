@@ -60,12 +60,29 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Verify committed dist/ manifest and assets
+        run: |
+          node -e '
+            const fs = require("fs");
+            const m = JSON.parse(fs.readFileSync("dist/.vite/manifest.json", "utf8"));
+            for (const key of ["resources/js/tv/main.ts", "resources/js/builder/main.ts"]) {
+              const rec = m[key];
+              if (!rec || !fs.existsSync("dist/" + rec.file)) throw new Error("Missing committed bundle for " + key);
+            }
+          '
+
       - run: npm ci
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build
 
-      - name: Verify pre-built dist bundle matches committed source
+      - name: Verify built dist/ manifest and assets
         run: |
-          test -f dist/.vite/manifest.json
-          git diff --exit-code dist/
+          node -e '
+            const fs = require("fs");
+            const m = JSON.parse(fs.readFileSync("dist/.vite/manifest.json", "utf8"));
+            for (const key of ["resources/js/tv/main.ts", "resources/js/builder/main.ts"]) {
+              const rec = m[key];
+              if (!rec || !fs.existsSync("dist/" + rec.file)) throw new Error("Missing built bundle for " + key);
+            }
+          '

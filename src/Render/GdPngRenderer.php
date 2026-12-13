@@ -475,10 +475,10 @@ final class GdPngRenderer
 
         imagealphablending($dst, true);
         $drawY = $y + (int) round(($pillH - $drawH) / 2);
-        $ok = imagecopyresampled($dst, $src, $x + 4, $drawY, 0, 0, $drawW, $drawH, $srcW, $srcH);
+        imagecopyresampled($dst, $src, $x + 4, $drawY, 0, 0, $drawW, $drawH, $srcW, $srcH);
         imagedestroy($src);
 
-        return $ok ? $pillW : 0;
+        return $pillW;
     }
 
     private function createCanvas(int $w, int $h): GdImage

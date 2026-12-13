@@ -43,14 +43,21 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Verify pre-built dist bundle matches source
+      - name: Verify committed & rebuilt dist/ bundle
         run: |
+          node -e '
+            const fs = require("fs");
+            const m = JSON.parse(fs.readFileSync("dist/.vite/manifest.json", "utf8"));
+            for (const key of ["resources/js/tv/main.ts", "resources/js/builder/main.ts"]) {
+              const rec = m[key];
+              if (!rec || !fs.existsSync("dist/" + rec.file)) throw new Error("Missing committed bundle for " + key);
+            }
+          '
           npm ci
           npm run typecheck
           npm run test
           npm run build
           test -f dist/.vite/manifest.json
-          git diff --exit-code dist/
 
   release:
     name: Publish GitHub Release

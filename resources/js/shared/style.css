@@ -30,6 +30,6 @@
     font-variant-numeric: tabular-nums;
 }
 
-.uplot .u-wrap {
-    width: 100% !important;
+.uplot {
+    width: 100%;
 }

@@ -38,26 +38,46 @@ Instead of cluttered dashboards or static images, it renders sharp **`uPlot` Can
 
 ## Quick Start (LibreNMS 26.x+)
 
-**LibreNMS Grapher** is published on [Packagist](https://packagist.org/packages/badrush/librenms-grapher), so you can add it directly with LibreNMS's built-in plugin manager without configuring any custom Composer repository.
+**LibreNMS Grapher** is published on [Packagist](https://packagist.org/packages/badrush/librenms-grapher), so you can install it directly through LibreNMS's built-in plugin manager without configuring any custom Composer repository.
+
+### Option 1: Install via LibreNMS Web UI (Plugin Admin)
+
+1. Log in to LibreNMS as an administrator and navigate to **Overview → Plugins → Plugin Admin**.
+2. In the **Add Plugin** / package install box, enter:
+   ```text
+   badrush/librenms-grapher
+   ```
+   and submit to install the package from Packagist.
+3. Toggle **`librenms-grapher`** to **Enabled** in the plugin list.
+4. Run database migrations and clear Laravel caches as the `librenms` user:
+   ```bash
+   su - librenms
+   cd /opt/librenms
+   ./lnms migrate
+   php artisan optimize:clear
+   ```
+
+### Option 2: Install via LibreNMS CLI (`./lnms plugin:add`)
 
 Run as the `librenms` user inside `/opt/librenms` (always use `./lnms plugin:add` and `./scripts/composer_wrapper.php` rather than raw `composer`):
 
 ```bash
-# Recommended: Add directly via LibreNMS plugin CLI (Packagist)
+su - librenms
+cd /opt/librenms
 ./lnms plugin:add badrush/librenms-grapher
+./lnms plugin:enable librenms-grapher
 ./lnms migrate
 php artisan optimize:clear
 ```
 
-> You can also add `badrush/librenms-grapher` directly from the LibreNMS Web UI under **Overview → Plugins → Plugin Admin**, then enable **`librenms-grapher`** (or run `./lnms plugin:enable librenms-grapher`).
-
 <details>
-<summary>Alternative: Install directly from GitHub (VCS)</summary>
+<summary>Option 3: Install directly from GitHub (VCS)</summary>
 
 ```bash
 # --global survives nightly LibreNMS daily.sh
 ./scripts/composer_wrapper.php config --global repositories.librenms-grapher vcs https://github.com/BadRush/librenms-grapher
 ./lnms plugin:add badrush/librenms-grapher '^0.1'
+./lnms plugin:enable librenms-grapher
 ./lnms migrate
 php artisan optimize:clear
 ```

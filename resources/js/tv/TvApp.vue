@@ -146,7 +146,7 @@ const canRotateNow = computed(() => {
     return prefs.value.rotateScope === 'all' && hasMultipleDashboards.value;
 });
 
-const canNavigatePagesOrDashboards = computed(() => totalPages.value > 1 || hasMultipleDashboards.value);
+const canNavigatePages = computed(() => totalPages.value > 1);
 
 function flashHud(msg: string): void {
     hudMessage.value = msg;
@@ -178,40 +178,17 @@ function stepDashboard(dir: -1 | 1): void {
     }
 }
 
-function stepPage(dir: -1 | 1, allowDashboardJump = true): void {
-    if (totalPages.value > 1) {
-        if (dir > 0) {
-            if (pageIndex.value < totalPages.value - 1) {
-                pageIndex.value += 1;
-                flashHud(`Page ${pageIndex.value + 1}/${totalPages.value}`);
-                return;
-            }
-            if (allowDashboardJump && hasMultipleDashboards.value) {
-                stepDashboard(1);
-                return;
-            }
-            pageIndex.value = 0;
-            flashHud(`Page 1/${totalPages.value}`);
-            return;
-        }
-
-        if (pageIndex.value > 0) {
-            pageIndex.value -= 1;
-            flashHud(`Page ${pageIndex.value + 1}/${totalPages.value}`);
-            return;
-        }
-        if (allowDashboardJump && hasMultipleDashboards.value) {
-            stepDashboard(-1);
-            return;
-        }
-        pageIndex.value = totalPages.value - 1;
-        flashHud(`Page ${totalPages.value}/${totalPages.value}`);
+function stepPage(dir: -1 | 1): void {
+    if (totalPages.value <= 1) {
         return;
     }
 
-    if (allowDashboardJump && hasMultipleDashboards.value) {
-        stepDashboard(dir);
+    if (dir > 0) {
+        pageIndex.value = pageIndex.value < totalPages.value - 1 ? pageIndex.value + 1 : 0;
+    } else {
+        pageIndex.value = pageIndex.value > 0 ? pageIndex.value - 1 : totalPages.value - 1;
     }
+    flashHud(`Page ${pageIndex.value + 1}/${totalPages.value}`);
 }
 
 function updatePrefs(next: TvDisplayPrefs): void {
@@ -598,13 +575,13 @@ function onKeyDown(e: KeyboardEvent): void {
 
     if (e.key === 'ArrowRight') {
         e.preventDefault();
-        stepPage(1, true);
+        stepPage(1);
         return;
     }
 
     if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        stepPage(-1, true);
+        stepPage(-1);
         return;
     }
 
@@ -642,7 +619,7 @@ function measureStage(): void {
     const el = stageEl.value;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const availH = Math.max(240, window.innerHeight - rect.top - 24);
+    const availH = Math.max(240, window.innerHeight - rect.top);
     stageBox.value = {
         width: Math.max(320, Math.floor(rect.width - 24)),
         height: Math.floor(availH - 24),
@@ -697,58 +674,56 @@ onBeforeUnmount(() => {
 
 <template>
     <div
-        class="min-h-screen bg-[var(--lg-bg)] text-[var(--lg-fg)] p-3 md:p-4"
+        class="min-h-screen flex flex-col bg-[var(--lg-bg)] text-[var(--lg-fg)]"
         :class="[{ 'lg-light': bootstrap.theme === 'light' }, { 'cursor-none': cursorHidden && !showDrawer && !inspectPanel && !showShortcuts && !showSwitcher }]"
     >
-        <div class="rounded-xl border border-[var(--lg-border)] bg-[var(--lg-content)] shadow-sm">
-            <TvTopbar
-                ref="topbarRef"
-                :title="bootstrap.title"
-                :active-range="activeRange"
-                :timezone="bootstrap.timezone"
-                :is-offline="isOffline"
-                :page-index="pageIndex"
-                :total-pages="totalPages"
-                :can-navigate="canNavigatePagesOrDashboards"
-                :alert-only="alertOnly"
-                :rotate-active="canRotateNow"
-                :rotate-paused="rotatePaused"
-                :search-open="searchOpen"
-                :search-query="searchQuery"
-                :controls-faded="cursorHidden && !searchOpen"
-                @select-range="onSelectRange"
-                @select-custom="onSelectCustom"
-                @prev-page="stepPage(-1, true)"
-                @next-page="stepPage(1, true)"
-                @open-settings="showDrawer = true"
-                @open-shortcuts="showShortcuts = true"
-                @toggle-rotate-pause="toggleRotatePause"
-                @update-search="searchQuery = $event; pageIndex = 0"
-                @close-search="searchQuery = ''; searchOpen = false; pageIndex = 0"
-            />
+        <TvTopbar
+            ref="topbarRef"
+            :title="bootstrap.title"
+            :active-range="activeRange"
+            :timezone="bootstrap.timezone"
+            :is-offline="isOffline"
+            :page-index="pageIndex"
+            :total-pages="totalPages"
+            :can-navigate="canNavigatePages"
+            :alert-only="alertOnly"
+            :rotate-active="canRotateNow"
+            :rotate-paused="rotatePaused"
+            :search-open="searchOpen"
+            :search-query="searchQuery"
+            :controls-faded="cursorHidden && !searchOpen"
+            @select-range="onSelectRange"
+            @select-custom="onSelectCustom"
+            @prev-page="stepPage(-1)"
+            @next-page="stepPage(1)"
+            @open-settings="showDrawer = true"
+            @open-shortcuts="showShortcuts = true"
+            @toggle-rotate-pause="toggleRotatePause"
+            @update-search="searchQuery = $event; pageIndex = 0"
+            @close-search="searchQuery = ''; searchOpen = false; pageIndex = 0"
+        />
 
-            <div ref="stageEl" class="p-3">
-                <div
-                    v-if="visiblePanels.length === 0 && panels.length > 0"
-                    class="flex h-48 items-center justify-center rounded-lg border border-dashed border-[var(--lg-border)] text-xs text-[var(--lg-muted)]"
-                >
-                    No panels match current filter.
-                </div>
+        <div ref="stageEl" class="flex-1 p-3">
+            <div
+                v-if="visiblePanels.length === 0 && panels.length > 0"
+                class="flex h-48 items-center justify-center rounded-lg border border-dashed border-[var(--lg-border)] text-xs text-[var(--lg-muted)]"
+            >
+                No panels match current filter.
+            </div>
 
-                <div v-else class="grid gap-3" :style="gridStyle">
-                    <GraphCard
-                        v-for="(panel, idx) in visiblePanels"
-                        :key="panel.id ?? idx"
-                        :panel="panel"
-                        :range-label="activeRange"
-                        :theme="bootstrap.theme"
-                        :timezone="bootstrap.timezone"
-                        :chart-height="resolvedGrid.chartHeight"
-                        :allow-col-span="!resolvedGrid.isSlides && prefs.gridZoom === 0 && prefs.mode === 'auto'"
-                        @contextmenu="openContextMenu"
-                        @inspect="inspectPanel = $event"
-                    />
-                </div>
+            <div v-else class="grid gap-3" :style="gridStyle">
+                <GraphCard
+                    v-for="(panel, idx) in visiblePanels"
+                    :key="panel.id ?? idx"
+                    :panel="panel"
+                    :range-label="activeRange"
+                    :theme="bootstrap.theme"
+                    :timezone="bootstrap.timezone"
+                    :chart-height="resolvedGrid.chartHeight"
+                    :allow-col-span="!resolvedGrid.isSlides && prefs.gridZoom === 0 && prefs.mode === 'auto'"
+                    @contextmenu="openContextMenu"
+                    @inspect="inspectPanel = $event"
+                />
             </div>
         </div>
 

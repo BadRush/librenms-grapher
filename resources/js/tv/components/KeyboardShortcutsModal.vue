@@ -40,7 +40,7 @@ const SECTIONS: Array<{ title: string; items: ShortcutRow[] }> = [
     {
         title: 'Navigation & Dashboards',
         items: [
-            { keys: ['←', '→'], description: 'Previous / Next grid page (steps to next dashboard at ends)' },
+            { keys: ['←', '→'], description: 'Previous / Next grid page (stays on current dashboard)' },
             { keys: ['Space'], description: 'Play / Pause Auto-Carousel rotation' },
             { keys: ['p'], description: 'Open Quick Dashboard Switcher (↑ / ↓ + Enter)' },
             { keys: ['1', '–', '9'], description: 'Switch time window (15m, 1h, 3h, 6h, 12h, 24h, 3d, 7d, 30d)' },

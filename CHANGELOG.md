@@ -5,6 +5,13 @@ All notable changes to **`badrush/librenms-grapher`** will be documented in this
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-14
+
+### Changed
+- **Full-Bleed Borderless TV Layout**: Removed outer margin and rounded border wrapper around `/grapher/tv/{slug}` so the topbar and graph grid fill the viewport edge-to-edge.
+- **Flat Material SVG Topbar Controls**: Replaced uneven Unicode glyphs (`‹`, `›`, `⚙`, `?`, `▶`, `❚❚`) in `TvTopbar.vue` with crisp, subtle 14px flat outline SVG icons (`chevron-left`, `chevron-right`, `play`/`pause`, `sliders`, `help-circle`) and only show page arrows when the active dashboard has more than one page.
+- **Focused `←` / `→` Page Navigation**: Pressing Left/Right arrows (or clicking topbar chevrons) now strictly paginates within the active dashboard without switching to another dashboard slug (use `p` for the Quick Dashboard Switcher).
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

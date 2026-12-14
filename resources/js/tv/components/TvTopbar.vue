@@ -130,7 +130,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <header class="relative rounded-t-xl flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-b border-[var(--lg-border)] bg-[var(--lg-card)]">
+    <header class="relative flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-b border-[var(--lg-border)] bg-[var(--lg-card)]">
         <div class="flex items-center gap-2.5 min-w-0">
             <h1 class="text-sm font-semibold tracking-tight text-[var(--lg-fg)] truncate">{{ title }}</h1>
             <span
@@ -267,19 +267,23 @@ onBeforeUnmount(() => {
                         type="button"
                         title="Previous page (←)"
                         aria-label="Previous page"
-                        class="rounded px-1.5 py-0.5 text-xs hover:bg-[var(--lg-accent)] hover:text-[var(--lg-fg)]"
+                        class="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--lg-muted)]/70 transition-colors hover:bg-[var(--lg-accent)]/70 hover:text-[var(--lg-fg)]"
                         @click="emit('prevPage')"
                     >
-                        ‹
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M15 18l-6-6 6-6" />
+                        </svg>
                     </button>
                     <button
                         type="button"
                         title="Next page (→)"
                         aria-label="Next page"
-                        class="rounded px-1.5 py-0.5 text-xs hover:bg-[var(--lg-accent)] hover:text-[var(--lg-fg)]"
+                        class="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--lg-muted)]/70 transition-colors hover:bg-[var(--lg-accent)]/70 hover:text-[var(--lg-fg)]"
                         @click="emit('nextPage')"
                     >
-                        ›
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M9 18l6-6-6-6" />
+                        </svg>
                     </button>
                 </template>
                 <button
@@ -287,28 +291,45 @@ onBeforeUnmount(() => {
                     type="button"
                     :title="rotatePaused ? 'Resume Auto-Carousel (Space)' : 'Pause Auto-Carousel (Space)'"
                     aria-label="Toggle Auto-Carousel"
-                    class="rounded px-1.5 py-0.5 text-xs hover:bg-[var(--lg-accent)] hover:text-[var(--lg-fg)]"
+                    class="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--lg-muted)]/70 transition-colors hover:bg-[var(--lg-accent)]/70 hover:text-[var(--lg-fg)]"
                     @click="emit('toggleRotatePause')"
                 >
-                    {{ rotatePaused ? '▶' : '❚❚' }}
+                    <svg v-if="rotatePaused" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="7 5 19 12 7 19 7 5" />
+                    </svg>
+                    <svg v-else class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="9" y1="6" x2="9" y2="18" />
+                        <line x1="15" y1="6" x2="15" y2="18" />
+                    </svg>
                 </button>
                 <button
                     type="button"
                     title="Display Settings (s)"
                     aria-label="Display Settings"
-                    class="rounded px-1.5 py-0.5 text-xs hover:bg-[var(--lg-accent)] hover:text-[var(--lg-fg)]"
+                    class="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--lg-muted)]/70 transition-colors hover:bg-[var(--lg-accent)]/70 hover:text-[var(--lg-fg)]"
                     @click="emit('openSettings')"
                 >
-                    ⚙
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="4" y1="6" x2="20" y2="6" />
+                        <line x1="4" y1="12" x2="20" y2="12" />
+                        <line x1="4" y1="18" x2="20" y2="18" />
+                        <circle cx="9" cy="6" r="2" fill="var(--lg-card)" />
+                        <circle cx="15" cy="12" r="2" fill="var(--lg-card)" />
+                        <circle cx="10" cy="18" r="2" fill="var(--lg-card)" />
+                    </svg>
                 </button>
                 <button
                     type="button"
                     title="Keyboard Shortcuts (?)"
                     aria-label="Keyboard Shortcuts"
-                    class="rounded px-1.5 py-0.5 font-mono text-xs hover:bg-[var(--lg-accent)] hover:text-[var(--lg-fg)]"
+                    class="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--lg-muted)]/70 transition-colors hover:bg-[var(--lg-accent)]/70 hover:text-[var(--lg-fg)]"
                     @click="emit('openShortcuts')"
                 >
-                    ?
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M9.5 9.25a2.5 2.5 0 0 1 4.75 1c0 1.5-2.25 1.75-2.25 3.25" />
+                        <line x1="12" y1="17" x2="12.01" y2="17" />
+                    </svg>
                 </button>
             </div>
         </div>

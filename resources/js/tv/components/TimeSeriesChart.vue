@@ -2,20 +2,39 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
-import { computeNanGaps, computeTimeSplits, formatAxisTick, formatBps } from '@/shared/format';
+import {
+    computeNanGaps,
+    computeTimeSplits,
+    drawDualSolidBands,
+    dualSolidPalette,
+    formatAxisTick,
+    formatBps,
+} from '@/shared/format';
 import type { PanelTelemetry, ThemeMode } from '@/shared/types';
 
-const props = defineProps<{
-    panel: PanelTelemetry;
-    rangeLabel: string;
-    theme: ThemeMode;
-    timezone: string;
+const props = withDefaults(
+    defineProps<{
+        panel: PanelTelemetry;
+        rangeLabel: string;
+        theme: ThemeMode;
+        timezone: string;
+        height?: number;
+    }>(),
+    {
+        height: 176,
+    },
+);
+
+const emit = defineEmits<{
+    zoomChange: [zoomed: boolean];
 }>();
 
 const containerEl = ref<HTMLDivElement | null>(null);
 const hoverIdx = ref<number | null>(null);
+const isTimeZoomed = ref(false);
 let plot: uPlot | null = null;
 let resizeObserver: ResizeObserver | null = null;
+let lastRangeLabel = props.rangeLabel;
 
 const hoverReadout = computed(() => {
     const idx = hoverIdx.value;
@@ -46,6 +65,7 @@ const hoverReadout = computed(() => {
         };
     }
 
+    const pal = dualSolidPalette(props.theme === 'light');
     const inVal = props.panel.inBps?.[idx] ?? null;
     const outVal = props.panel.outBps?.[idx] ?? null;
     const isGap = inVal === null && outVal === null;
@@ -56,8 +76,8 @@ const hoverReadout = computed(() => {
         isGap,
         isDown,
         items: [
-            { label: 'In', color: props.theme === 'light' ? '#009900' : '#22c55e', value: formatBps(inVal) },
-            { label: 'Out', color: props.theme === 'light' ? '#0000ff' : '#38bdf8', value: formatBps(outVal) },
+            { label: 'In', color: pal.inStroke, value: formatBps(inVal) },
+            { label: 'Out', color: pal.outStroke, value: formatBps(outVal) },
         ],
     };
 });
@@ -65,10 +85,7 @@ const hoverReadout = computed(() => {
 function buildAlignedData(): uPlot.AlignedData {
     const ts = props.panel.timestamps;
     if (props.panel.overlaySeries) {
-        return [
-            ts,
-            ...props.panel.overlaySeries.map((s) => s.values),
-        ];
+        return [ts, ...props.panel.overlaySeries.map((s) => s.values)];
     }
 
     return [
@@ -78,13 +95,49 @@ function buildAlignedData(): uPlot.AlignedData {
     ];
 }
 
+function updateZoomFlag(u: uPlot): void {
+    const ts = props.panel.timestamps;
+    if (ts.length < 2) {
+        if (isTimeZoomed.value) {
+            isTimeZoomed.value = false;
+            emit('zoomChange', false);
+        }
+        return;
+    }
+    const xMin = u.scales.x?.min;
+    const xMax = u.scales.x?.max;
+    const fullMin = ts[0] ?? 0;
+    const fullMax = ts[ts.length - 1] ?? fullMin;
+    const zoomed =
+        typeof xMin === 'number' &&
+        typeof xMax === 'number' &&
+        (xMin > fullMin + 1 || xMax < fullMax - 1);
+    if (zoomed !== isTimeZoomed.value) {
+        isTimeZoomed.value = zoomed;
+        emit('zoomChange', zoomed);
+    }
+}
+
+function resetZoom(): void {
+    const ts = props.panel.timestamps;
+    if (plot && ts.length >= 2) {
+        const fullMin = ts[0]!;
+        const fullMax = ts[ts.length - 1]!;
+        plot.setScale('x', { min: fullMin, max: fullMax });
+    }
+    if (isTimeZoomed.value) {
+        isTimeZoomed.value = false;
+        emit('zoomChange', false);
+    }
+}
+
+defineExpose({ resetZoom });
+
 function buildOptions(width: number, height: number): uPlot.Options {
     const isLight = props.theme === 'light';
     const gridColor = isLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(148, 163, 184, 0.14)';
     const axisText = isLight ? '#475569' : '#94a3b8';
-    const inFill = isLight ? 'rgba(0, 204, 0, 0.72)' : 'rgba(22, 163, 74, 0.72)';
-    const inStroke = isLight ? '#009900' : '#22c55e';
-    const outStroke = isLight ? '#0000ff' : '#38bdf8';
+    const pal = dualSolidPalette(isLight);
 
     const series: uPlot.Series[] = [{}];
     if (props.panel.overlaySeries) {
@@ -99,18 +152,18 @@ function buildOptions(width: number, height: number): uPlot.Options {
             });
         }
     } else {
+        // Fill is rendered via Dual-Solid Split-Band in drawAxes so neither series hides the other
         series.push({
             label: 'Inbound',
-            stroke: inStroke,
-            fill: inFill,
-            width: 1.25,
+            stroke: pal.inStroke,
+            width: 2,
             spanGaps: false,
             points: { show: false },
         });
         series.push({
             label: 'Outbound',
-            stroke: outStroke,
-            width: 1.6,
+            stroke: pal.outStroke,
+            width: 2,
             spanGaps: false,
             points: { show: false },
         });
@@ -121,7 +174,7 @@ function buildOptions(width: number, height: number): uPlot.Options {
         height: Math.max(100, height),
         legend: { show: false },
         cursor: {
-            drag: { x: false, y: false },
+            drag: { x: true, y: false, uni: 12 },
             points: { size: 6 },
         },
         scales: {
@@ -144,10 +197,14 @@ function buildOptions(width: number, height: number): uPlot.Options {
                 grid: { stroke: gridColor, width: 1 },
                 ticks: { show: false },
                 size: 22,
-                splits: (_u, _axisIdx, scaleMin, scaleMax) =>
-                    computeTimeSplits(scaleMin, scaleMax, props.rangeLabel, props.timezone),
-                values: (_u, splits) =>
-                    splits.map((v) => formatAxisTick(Math.round(v), props.rangeLabel, props.timezone)),
+                splits: (_u, _axisIdx, scaleMin, scaleMax) => {
+                    const effectiveRange = isTimeZoomed.value ? 'custom' : props.rangeLabel;
+                    return computeTimeSplits(scaleMin, scaleMax, effectiveRange, props.timezone);
+                },
+                values: (_u, splits) => {
+                    const effectiveRange = isTimeZoomed.value ? 'custom' : props.rangeLabel;
+                    return splits.map((v) => formatAxisTick(Math.round(v), effectiveRange, props.timezone));
+                },
             },
             {
                 stroke: axisText,
@@ -166,6 +223,52 @@ function buildOptions(width: number, height: number): uPlot.Options {
                     hoverIdx.value = typeof idx === 'number' ? idx : null;
                 },
             ],
+            setScale: [
+                (u, key) => {
+                    if (key === 'x') {
+                        updateZoomFlag(u);
+                    }
+                },
+            ],
+            drawAxes: [
+                (u) => {
+                    if (props.panel.overlaySeries) return;
+                    const ts = props.panel.timestamps;
+                    if (ts.length < 2) return;
+
+                    const inArr = props.panel.inBps ?? [];
+                    const outArr = props.panel.outBps ?? [];
+                    const xMin = u.scales.x?.min ?? ts[0] ?? 0;
+                    const xMax = u.scales.x?.max ?? ts[ts.length - 1] ?? xMin;
+
+                    // Restrict drawing to visible slice (+1 neighbor each side for seamless clipping)
+                    let iStart = 0;
+                    while (iStart < ts.length - 1 && (ts[iStart + 1] ?? 0) < xMin) iStart++;
+                    let iEnd = ts.length - 1;
+                    while (iEnd > iStart && (ts[iEnd - 1] ?? 0) > xMax) iEnd--;
+
+                    const ctx = u.ctx;
+                    const { left, top, width: bWidth, height: bHeight } = u.bbox;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(left, top, bWidth, bHeight);
+                    ctx.clip();
+
+                    drawDualSolidBands(
+                        ctx,
+                        ts.length,
+                        inArr,
+                        outArr,
+                        (idx) => u.valToPos(ts[idx] ?? 0, 'x', true),
+                        (bps) => u.valToPos(bps, 'y', true),
+                        dualSolidPalette(props.theme === 'light'),
+                        iStart,
+                        iEnd,
+                    );
+
+                    ctx.restore();
+                },
+            ],
             draw: [
                 (u) => {
                     const ctx = u.ctx;
@@ -177,6 +280,11 @@ function buildOptions(width: number, height: number): uPlot.Options {
                         ? (props.panel.overlaySeries[0]?.values ?? [])
                         : (props.panel.inBps ?? []);
                     const gaps = computeNanGaps(ts, sample);
+
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(left, top, bWidth, bHeight);
+                    ctx.clip();
 
                     for (const [gs, ge] of gaps) {
                         const x1 = u.valToPos(ts[gs] ?? ts[0] ?? 0, 'x', true);
@@ -224,6 +332,8 @@ function buildOptions(width: number, height: number): uPlot.Options {
                             ctx.restore();
                         }
                     }
+
+                    ctx.restore();
                 },
             ],
         },
@@ -249,8 +359,10 @@ function mountPlot(): void {
 
     const rect = el.getBoundingClientRect();
     const w = rect.width > 0 ? rect.width : 360;
-    const h = rect.height > 0 ? rect.height : 176;
+    const h = rect.height > 0 ? rect.height : props.height;
     lastStructureKey = computeStructureKey();
+    isTimeZoomed.value = false;
+    emit('zoomChange', false);
     plot = new uPlot(buildOptions(w, h), buildAlignedData(), el);
 }
 
@@ -271,11 +383,35 @@ onMounted(() => {
 });
 
 watch(
+    () => props.height,
+    (nextH) => {
+        if (plot && containerEl.value) {
+            const rect = containerEl.value.getBoundingClientRect();
+            plot.setSize({
+                width: Math.max(120, Math.floor(rect.width || 360)),
+                height: Math.max(100, Math.floor(nextH)),
+            });
+        }
+    },
+);
+
+watch(
     () => [props.panel, props.theme, props.rangeLabel],
     () => {
+        const rangeChanged = props.rangeLabel !== lastRangeLabel;
+        lastRangeLabel = props.rangeLabel;
         const nextKey = computeStructureKey();
         if (plot && nextKey === lastStructureKey) {
-            plot.setData(buildAlignedData(), true);
+            if (rangeChanged || !isTimeZoomed.value) {
+                plot.setData(buildAlignedData(), true);
+                if (rangeChanged && isTimeZoomed.value) {
+                    isTimeZoomed.value = false;
+                    emit('zoomChange', false);
+                }
+            } else {
+                // Keep active drag-zoom window intact during live background telemetry refreshes
+                plot.setData(buildAlignedData(), false);
+            }
         } else {
             mountPlot();
         }
@@ -291,7 +427,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="relative h-44 w-full px-1 pt-1" @mouseleave="hoverIdx = null">
+    <div
+        class="relative w-full px-1 pt-1"
+        :style="{ height: `${height}px` }"
+        @mouseleave="hoverIdx = null"
+        @dblclick.stop="resetZoom"
+    >
         <div ref="containerEl" class="h-full w-full"></div>
         <div
             v-if="hoverReadout"

@@ -54,8 +54,13 @@ final class TvEndpointTest extends TestCase
         $this->app['auth']->guard()->logout();
         $this->flushSession();
 
-        // Unauthenticated without token is blocked
-        $this->get('/grapher/tv/noc-tv-1')->assertForbidden();
+        // Unauthenticated browser visit without token redirects to login with intended URL
+        $this->get('/grapher/tv/noc-tv-1?range=6h')
+            ->assertRedirect('/login')
+            ->assertSessionHas('url.intended', url('/grapher/tv/noc-tv-1?range=6h'));
+
+        // Explicit invalid token and JSON telemetry API remain 403
+        $this->get('/grapher/tv/noc-tv-1?token=invalid')->assertForbidden();
         $this->getJson('/grapher/api/tv/noc-tv-1/data')->assertForbidden();
 
         // Rotate TV Display Token as admin

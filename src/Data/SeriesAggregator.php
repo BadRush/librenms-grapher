@@ -20,7 +20,9 @@ final class SeriesAggregator
         '12h' => 43200,
         '24h' => 86400,
         '48h' => 172800,
+        '3d' => 259200,
         '7d' => 604800,
+        '30d' => 2592000,
     ];
 
     /** @var list<string> */
@@ -71,11 +73,19 @@ final class SeriesAggregator
         ?int $from,
         ?int $to,
         int $now,
+        ?int $onlyPanelId = null,
     ): array {
         $window = $this->resolveRange($range, $from, $to, $now);
 
+        $targetPanels = $onlyPanelId !== null
+            ? array_values(array_filter(
+                $doc->panels,
+                static fn (PanelDef $p): bool => $p->id === $onlyPanelId,
+            ))
+            : $doc->panels;
+
         $allPortIds = [];
-        foreach ($doc->panels as $panel) {
+        foreach ($targetPanels as $panel) {
             foreach ($panel->portIds as $pid) {
                 $allPortIds[$pid] = $pid;
             }
@@ -100,7 +110,7 @@ final class SeriesAggregator
         }
 
         $panelsData = [];
-        foreach ($doc->panels as $panel) {
+        foreach ($targetPanels as $panel) {
             $panelsData[] = $this->buildPanelTelemetry(
                 panel: $panel,
                 doc: $doc,

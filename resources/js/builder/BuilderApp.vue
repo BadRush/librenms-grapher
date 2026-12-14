@@ -49,7 +49,7 @@ function createBlankDashboard(): DashboardDef {
                 capacity: { source: 'ifSpeed', bps: 10_000_000_000, inBps: 10_000_000_000, outBps: 10_000_000_000 },
                 scaleName: 'Clean',
                 yAxisMode: 'auto',
-                show95th: false,
+                show95th: true,
                 colSpan: 1,
             },
         ],
@@ -153,7 +153,7 @@ function addPanel(): void {
         capacity: { source: 'ifSpeed', bps: 10_000_000_000, inBps: 10_000_000_000, outBps: 10_000_000_000 },
         scaleName: 'Clean',
         yAxisMode: 'auto',
-        show95th: false,
+        show95th: true,
         colSpan: 1,
     });
     selectedPanelIdx.value = activeDashboard.value.panels.length - 1;
@@ -486,7 +486,9 @@ onMounted(() => {
                                     <option value="12h">12h</option>
                                     <option value="24h">24h</option>
                                     <option value="48h">48h</option>
+                                    <option value="3d">3d</option>
                                     <option value="7d">7d</option>
+                                    <option value="30d">30d</option>
                                 </select>
                             </label>
                             <label class="space-y-1">
@@ -516,12 +518,30 @@ onMounted(() => {
                             </label>
                         </div>
 
-                        <div class="pt-2 border-t border-[var(--lg-border)] flex items-center justify-between">
-                            <span>Auto-Carousel</span>
-                            <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                                <input v-model="activeDashboard.carouselEnabled" type="checkbox" />
-                                <span>{{ activeDashboard.carouselEnabled ? 'ON' : 'OFF (Pinned)' }}</span>
+                        <div class="pt-2 border-t border-[var(--lg-border)] space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span>Auto-Carousel</span>
+                                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                                    <input v-model="activeDashboard.carouselEnabled" type="checkbox" />
+                                    <span>{{ activeDashboard.carouselEnabled ? 'ON' : 'OFF (Pinned)' }}</span>
+                                </label>
+                            </div>
+                            <label v-if="activeDashboard.carouselEnabled" class="flex items-center justify-between gap-2">
+                                <span class="text-[var(--lg-muted)]">Carousel Interval</span>
+                                <select
+                                    v-model.number="activeDashboard.carouselIntervalSeconds"
+                                    class="rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1 text-xs"
+                                >
+                                    <option :value="15">15s</option>
+                                    <option :value="30">30s</option>
+                                    <option :value="60">60s</option>
+                                    <option :value="120">120s</option>
+                                    <option :value="300">300s</option>
+                                </select>
                             </label>
+                            <p v-if="activeDashboard.carouselEnabled" class="text-[var(--lg-muted)]">
+                                Rotates pages automatically within this dashboard (or across playlist dashboards when configured).
+                            </p>
                         </div>
 
                         <div class="pt-2 border-t border-[var(--lg-border)] space-y-2">

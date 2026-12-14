@@ -58,6 +58,22 @@ final class DocumentTest extends TestCase
         self::assertSame('Clean', $doc->scales[0]->name);
         self::assertSame('Clean', $doc->panels[0]->scaleName);
         self::assertSame(PanelDef::METRIC_IN, $doc->panels[0]->overlayMetric);
+        self::assertTrue($doc->panels[0]->show95th);
+    }
+
+    public function test_dashboard_document_accepts_3d_and_30d_timeframes(): void
+    {
+        $validator = new DocumentValidator;
+
+        foreach (['3d', '30d'] as $tf) {
+            self::assertSame([], $validator->validate([
+                'title' => 'Backbone',
+                'defaultTimeframe' => $tf,
+                'panels' => [
+                    ['title' => 'Core-1', 'type' => 'single', 'portIds' => [101]],
+                ],
+            ]));
+        }
     }
 
     public function test_validator_rejects_invalid_timeframe_and_empty_ports(): void

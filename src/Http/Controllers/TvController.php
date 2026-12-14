@@ -7,6 +7,7 @@ namespace BadRush\Grapher\Http\Controllers;
 use BadRush\Grapher\Data\SeriesAggregator;
 use BadRush\Grapher\Models\GrapherDashboard;
 use BadRush\Grapher\Models\GrapherTvToken;
+use BadRush\Grapher\Policies\GrapherDashboardPolicy;
 use BadRush\Grapher\Support\AssetManifest;
 use BadRush\Grapher\Support\LibreNmsBridge;
 use Illuminate\Contracts\View\View;
@@ -14,12 +15,14 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 
 final class TvController extends Controller
 {
     public function __construct(
         private readonly SeriesAggregator $aggregator,
+        private readonly GrapherDashboardPolicy $policy,
     ) {}
 
     public function show(Request $request, GrapherDashboard $dashboard): View
@@ -32,37 +35,8 @@ final class TvController extends Controller
         $authMode = (string) $request->attributes->get('grapher.tv_auth_mode', 'user');
         $playlistToken = $request->attributes->get('grapher.tv_token');
 
-        $carouselSlides = [];
-        if ($doc->carouselEnabled) {
-            if ($authMode === 'playlist' && $playlistToken instanceof GrapherTvToken) {
-                $allowedIds = $playlistToken->allowedDashboardIds();
-                if ($allowedIds !== []) {
-                    /** @var Collection<int, GrapherDashboard> $allSlides */
-                    $allSlides = GrapherDashboard::query()
-                        ->whereIn('id', $allowedIds)
-                        ->orderBy('title')
-                        ->get(['slug', 'title']);
-                    $carouselSlides = $allSlides
-                        ->map(static fn (GrapherDashboard $d): array => [
-                            'slug' => $d->slug,
-                            'title' => $d->title,
-                        ])
-                        ->values()
-                        ->all();
-                }
-            } elseif ($authMode === 'user') {
-                /** @var Collection<int, GrapherDashboard> $allSlides */
-                $allSlides = GrapherDashboard::query()->orderBy('title')->get(['slug', 'title']);
-                $carouselSlides = $allSlides
-                    ->map(static fn (GrapherDashboard $d): array => [
-                        'slug' => $d->slug,
-                        'title' => $d->title,
-                    ])
-                    ->values()
-                    ->all();
-            }
-            // Per-dashboard token intentionally keeps carouselSlides empty to avoid 403 redirects.
-        }
+        $accessibleDashboards = $this->resolveAccessibleDashboards($dashboard, $authMode, $playlistToken);
+        $carouselSlides = $doc->carouselEnabled ? $accessibleDashboards : [];
 
         return view('grapher::tv', [
             'title' => $doc->title,
@@ -74,9 +48,10 @@ final class TvController extends Controller
                 'defaultTimeframe' => $doc->defaultTimeframe,
                 'refreshSeconds' => $doc->refreshSeconds,
                 'theme' => $doc->theme,
-                'carouselEnabled' => $doc->carouselEnabled && count($carouselSlides) > 1,
+                'carouselEnabled' => $doc->carouselEnabled,
                 'carouselIntervalSeconds' => $doc->carouselIntervalSeconds,
                 'carouselSlides' => $carouselSlides,
+                'dashboards' => $accessibleDashboards,
                 'timezone' => LibreNmsBridge::timezone(),
                 'token' => $tokenParam,
                 'dataUrl' => route('grapher.api.tv.data', $dashboard),
@@ -92,15 +67,17 @@ final class TvController extends Controller
         $range = $request->string('range', $doc->defaultTimeframe)->toString();
         $fromRaw = $request->query('from');
         $toRaw = $request->query('to');
+        $panelRaw = $request->query('panel');
         $from = is_numeric($fromRaw) ? (int) $fromRaw : null;
         $to = is_numeric($toRaw) ? (int) $toRaw : null;
+        $onlyPanelId = is_numeric($panelRaw) && (int) $panelRaw > 0 ? (int) $panelRaw : null;
 
         $ttl = max(0, (int) config('grapher.cache_ttl_seconds', 30));
         $staleTtl = max($ttl + 1, (int) config('grapher.cache_stale_seconds', 120));
         $now = time();
 
-        if ($ttl === 0 || ($from !== null && $to !== null)) {
-            $payload = $this->aggregator->buildDashboardTelemetry($doc, $range, $from, $to, $now);
+        if ($ttl === 0 || ($from !== null && $to !== null) || $onlyPanelId !== null) {
+            $payload = $this->aggregator->buildDashboardTelemetry($doc, $range, $from, $to, $now, $onlyPanelId);
 
             return response()->json($payload);
         }
@@ -118,5 +95,59 @@ final class TvController extends Controller
         ));
 
         return response()->json($payload);
+    }
+
+    /**
+     * @return list<array{slug: string, title: string, panelCount: int}>
+     */
+    private function resolveAccessibleDashboards(
+        GrapherDashboard $current,
+        string $authMode,
+        mixed $playlistToken,
+    ): array {
+        if ($authMode === 'playlist' && $playlistToken instanceof GrapherTvToken) {
+            $allowedIds = $playlistToken->allowedDashboardIds();
+            if ($allowedIds !== []) {
+                /** @var Collection<int, GrapherDashboard> $slides */
+                $slides = GrapherDashboard::query()
+                    ->withCount('panels')
+                    ->whereIn('id', $allowedIds)
+                    ->orderBy('title')
+                    ->get();
+
+                return array_values($slides
+                    ->map(static fn (GrapherDashboard $d): array => [
+                        'slug' => $d->slug,
+                        'title' => $d->title,
+                        'panelCount' => (int) ($d->getAttribute('panels_count') ?? 0),
+                    ])
+                    ->all());
+            }
+        } elseif ($authMode === 'user') {
+            $user = Auth::user();
+            if ($user !== null) {
+                /** @var Collection<int, GrapherDashboard> $all */
+                $all = GrapherDashboard::query()
+                    ->withCount('panels')
+                    ->orderBy('title')
+                    ->get();
+
+                return array_values($all
+                    ->filter(fn (GrapherDashboard $d): bool => $this->policy->view($user, $d))
+                    ->map(static fn (GrapherDashboard $d): array => [
+                        'slug' => $d->slug,
+                        'title' => $d->title,
+                        'panelCount' => (int) ($d->getAttribute('panels_count') ?? 0),
+                    ])
+                    ->all());
+            }
+        }
+
+        // Per-dashboard pinned token stays strictly scoped to this dashboard
+        return [[
+            'slug' => $current->slug,
+            'title' => $current->title,
+            'panelCount' => $current->panels->count(),
+        ]];
     }
 }

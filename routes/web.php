@@ -5,6 +5,7 @@ declare(strict_types=1);
 use BadRush\Grapher\Http\Controllers\AssetController;
 use BadRush\Grapher\Http\Controllers\BundleController;
 use BadRush\Grapher\Http\Controllers\DashboardController;
+use BadRush\Grapher\Http\Controllers\GrapherListWidgetController;
 use BadRush\Grapher\Http\Controllers\ImageController;
 use BadRush\Grapher\Http\Controllers\LookupController;
 use BadRush\Grapher\Http\Controllers\TvController;
@@ -68,4 +69,9 @@ Route::middleware(['web', TvTokenOrAuth::class])->prefix('grapher')->name('graph
     Route::get('/api/tv/{dashboard:slug}/data', [TvController::class, 'data'])
         ->middleware('throttle:120,1')
         ->name('api.tv.data');
+});
+
+// Native LibreNMS Dashboard Widget (auto-discovered by DashboardController::listWidgets() via prefix 'ajax/dash')
+Route::middleware(['web', 'auth'])->prefix('ajax/dash')->name('widget.')->group(function (): void {
+    Route::post('grapher-list', GrapherListWidgetController::class)->name('grapher-list');
 });

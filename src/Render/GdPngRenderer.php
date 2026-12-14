@@ -25,7 +25,9 @@ final class GdPngRenderer
         '12h' => 7200,
         '24h' => 14400,
         '48h' => 28800,
+        '3d' => 28800,
         '7d' => 86400,
+        '30d' => 432000,
     ];
 
     public function __construct(
@@ -250,7 +252,8 @@ final class GdPngRenderer
                     continue;
                 }
                 imageline($img, $gx, $padT, $gx, $padB, $pal['grid']);
-                $this->drawTextCenter($img, 8.0, $gx, $padB + 14, $pal['muted'], $this->formatAxisTick($splitTs, $rangeLabel, $timezone));
+                $labelX = max($padL + 16, min($padR - 18, $gx));
+                $this->drawTextCenter($img, 8.0, $labelX, $padB + 14, $pal['muted'], $this->formatAxisTick($splitTs, $rangeLabel, $timezone));
             }
 
             // NaN gap bands
@@ -353,58 +356,124 @@ final class GdPngRenderer
         callable $xFor,
         callable $yFor,
     ): void {
-        $segStart = null;
-        $drawSeg = function (int $from, int $to) use ($img, $pal, $inArr, $outArr, $xFor, $yFor): void {
-            if ($to <= $from) {
+        $yZero = $yFor(0.0);
+
+        /**
+         * Flush one contiguous run (zero vertical seam lines between points) into two
+         * non-overlapping polygons: lower [0..min] and upper [min..max].
+         *
+         * @param  list<array{x: int, in: float, out: float}>  $pts
+         */
+        $flushRun = static function (array $pts, bool $inOnTop) use ($img, $pal, $yFor, $yZero): void {
+            $n = count($pts);
+            if ($n < 2) {
                 return;
             }
-            $poly = [];
-            $yZero = $yFor(0.0);
-            $poly[] = $xFor($from);
-            $poly[] = $yZero;
-            for ($i = $from; $i <= $to; $i++) {
-                $poly[] = $xFor($i);
-                $poly[] = $yFor((float) ($inArr[$i] ?? 0.0));
-            }
-            $poly[] = $xFor($to);
-            $poly[] = $yZero;
-            imagefilledpolygon($img, $poly, $pal['inFill']);
 
-            imagesetthickness($img, 2);
-            for ($i = $from; $i < $to; $i++) {
-                imageline(
-                    $img,
-                    $xFor($i),
-                    $yFor((float) ($inArr[$i] ?? 0.0)),
-                    $xFor($i + 1),
-                    $yFor((float) ($inArr[$i + 1] ?? 0.0)),
-                    $pal['inLine'],
-                );
-                imageline(
-                    $img,
-                    $xFor($i),
-                    $yFor((float) ($outArr[$i] ?? 0.0)),
-                    $xFor($i + 1),
-                    $yFor((float) ($outArr[$i + 1] ?? 0.0)),
-                    $pal['outLine'],
-                );
+            $lowerPoly = [$pts[0]['x'], $yZero];
+            $hasLower = false;
+            foreach ($pts as $pt) {
+                $lv = $inOnTop ? $pt['out'] : $pt['in'];
+                if ($lv > 0.0) {
+                    $hasLower = true;
+                }
+                $lowerPoly[] = $pt['x'];
+                $lowerPoly[] = $yFor($lv);
             }
-            imagesetthickness($img, 1);
+            $lowerPoly[] = $pts[$n - 1]['x'];
+            $lowerPoly[] = $yZero;
+            if ($hasLower) {
+                imagefilledpolygon($img, $lowerPoly, $inOnTop ? $pal['outFill'] : $pal['inFill']);
+            }
+
+            $upperPoly = [];
+            foreach ($pts as $pt) {
+                $upperPoly[] = $pt['x'];
+                $upperPoly[] = $yFor($inOnTop ? $pt['in'] : $pt['out']);
+            }
+            for ($k = $n - 1; $k >= 0; $k--) {
+                $upperPoly[] = $pts[$k]['x'];
+                $upperPoly[] = $yFor($inOnTop ? $pts[$k]['out'] : $pts[$k]['in']);
+            }
+            imagefilledpolygon($img, $upperPoly, $inOnTop ? $pal['inFill'] : $pal['outFill']);
         };
 
-        for ($i = 0; $i < $count; $i++) {
-            if (is_numeric($inArr[$i] ?? null)) {
-                if ($segStart === null) {
-                    $segStart = $i;
+        // Pass 1: Dual-Solid Split-Band contiguous polygons (seamless alpha, smaller series in front)
+        /** @var list<array{x: int, in: float, out: float}> $runPts */
+        $runPts = [];
+        /** @var bool|null $runInOnTop */
+        $runInOnTop = null;
+
+        for ($i = 0; $i < $count - 1; $i++) {
+            $in1Raw = $inArr[$i] ?? null;
+            $in2Raw = $inArr[$i + 1] ?? null;
+            $out1Raw = $outArr[$i] ?? null;
+            $out2Raw = $outArr[$i + 1] ?? null;
+
+            $hasIn = is_numeric($in1Raw) && is_numeric($in2Raw);
+            $hasOut = is_numeric($out1Raw) && is_numeric($out2Raw);
+            if (! $hasIn && ! $hasOut) {
+                if ($runInOnTop !== null) {
+                    $flushRun($runPts, $runInOnTop);
+                    $runPts = [];
+                    $runInOnTop = null;
                 }
-            } elseif ($segStart !== null) {
-                $drawSeg($segStart, $i - 1);
-                $segStart = null;
+
+                continue;
+            }
+
+            $x1 = $xFor($i);
+            $x2 = $xFor($i + 1);
+            $in1 = $hasIn ? max(0.0, (float) $in1Raw) : 0.0;
+            $in2 = $hasIn ? max(0.0, (float) $in2Raw) : 0.0;
+            $out1 = $hasOut ? max(0.0, (float) $out1Raw) : 0.0;
+            $out2 = $hasOut ? max(0.0, (float) $out2Raw) : 0.0;
+
+            $appendSeg = static function (int $xa, int $xb, float $ia, float $ib, float $oa, float $ob) use (&$runPts, &$runInOnTop, $flushRun): void {
+                $segInOnTop = ($ia + $ib) >= ($oa + $ob);
+                if ($runInOnTop !== null && $runInOnTop !== $segInOnTop) {
+                    $flushRun($runPts, $runInOnTop);
+                    $runPts = [];
+                }
+                $runInOnTop = $segInOnTop;
+                if ($runPts === []) {
+                    $runPts[] = ['x' => $xa, 'in' => $ia, 'out' => $oa];
+                }
+                $runPts[] = ['x' => $xb, 'in' => $ib, 'out' => $ob];
+            };
+
+            $d1 = $in1 - $out1;
+            $d2 = $in2 - $out2;
+            if ($hasIn && $hasOut && (($d1 > 0.0 && $d2 < 0.0) || ($d1 < 0.0 && $d2 > 0.0))) {
+                $t = $d1 / ($d1 - $d2);
+                $xm = (int) round($x1 + (($x2 - $x1) * $t));
+                $vm = $in1 + (($in2 - $in1) * $t);
+                $appendSeg($x1, $xm, $in1, $vm, $out1, $vm);
+                $appendSeg($xm, $x2, $vm, $in2, $vm, $out2);
+            } else {
+                $appendSeg($x1, $x2, $in1, $in2, $out1, $out2);
             }
         }
-        if ($segStart !== null) {
-            $drawSeg($segStart, $count - 1);
+        if ($runInOnTop !== null) {
+            $flushRun($runPts, $runInOnTop);
         }
+
+        // Pass 2: Crisp 2px strokes on top
+        imagesetthickness($img, 2);
+        for ($i = 0; $i < $count - 1; $i++) {
+            $in1Raw = $inArr[$i] ?? null;
+            $in2Raw = $inArr[$i + 1] ?? null;
+            if (is_numeric($in1Raw) && is_numeric($in2Raw)) {
+                imageline($img, $xFor($i), $yFor((float) $in1Raw), $xFor($i + 1), $yFor((float) $in2Raw), $pal['inLine']);
+            }
+
+            $out1Raw = $outArr[$i] ?? null;
+            $out2Raw = $outArr[$i + 1] ?? null;
+            if (is_numeric($out1Raw) && is_numeric($out2Raw)) {
+                imageline($img, $xFor($i), $yFor((float) $out1Raw), $xFor($i + 1), $yFor((float) $out2Raw), $pal['outLine']);
+            }
+        }
+        imagesetthickness($img, 1);
     }
 
     /**
@@ -507,9 +576,10 @@ final class GdPngRenderer
             'fg' => $this->allocRgba($img, $isLight ? 15 : 248, $isLight ? 23 : 250, $isLight ? 42 : 252, 0),
             'muted' => $this->allocRgba($img, $isLight ? 71 : 148, $isLight ? 85 : 163, $isLight ? 105 : 184, 0),
             'grid' => $this->allocRgba($img, $isLight ? 15 : 148, $isLight ? 23 : 163, $isLight ? 42 : 184, $isLight ? 114 : 109),
-            'inFill' => $this->allocRgba($img, $isLight ? 0 : 22, $isLight ? 204 : 163, $isLight ? 0 : 74, 36),
-            'inLine' => $this->allocRgba($img, $isLight ? 0 : 34, $isLight ? 153 : 197, $isLight ? 0 : 94, 0),
-            'outLine' => $this->allocRgba($img, $isLight ? 0 : 56, $isLight ? 0 : 189, $isLight ? 255 : 248, 0),
+            'inFill' => $this->allocRgba($img, $isLight ? 22 : 34, $isLight ? 163 : 197, $isLight ? 74 : 94, $isLight ? 74 : 66),
+            'outFill' => $this->allocRgba($img, $isLight ? 37 : 56, $isLight ? 99 : 189, $isLight ? 235 : 248, $isLight ? 74 : 66),
+            'inLine' => $this->allocRgba($img, $isLight ? 21 : 34, $isLight ? 128 : 197, $isLight ? 61 : 94, 0),
+            'outLine' => $this->allocRgba($img, $isLight ? 37 : 56, $isLight ? 99 : 189, $isLight ? 235 : 248, 0),
             'red' => $this->allocRgba($img, 239, 68, 68, 0),
             'amber' => $this->allocRgba($img, 245, 158, 11, 0),
             'gapFill' => $this->allocRgba($img, 245, 158, 11, 110),
@@ -630,7 +700,10 @@ final class GdPngRenderer
     private function formatAxisTick(int $ts, string $range, string $timezone): string
     {
         $dt = (new DateTimeImmutable('@'.$ts))->setTimezone(new DateTimeZone($timezone));
-        if (in_array($range, ['48h', '7d', 'custom'], true)) {
+        if ($range === '30d') {
+            return $dt->format('d/m');
+        }
+        if (in_array($range, ['48h', '3d', '7d', 'custom'], true)) {
             return $dt->format('d/m H:i');
         }
 

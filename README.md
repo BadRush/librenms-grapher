@@ -15,10 +15,14 @@ Instead of cluttered dashboards or static images, it renders sharp **`uPlot` Can
 ## Key Features
 
 - **Clean NOC TV Display (`/grapher/tv/{slug}`)**:
-  - Single-line topbar (`Title | 15m / 1h / 3h / Custom Dropdown | Live Date & Seconds`).
-  - Default **`3h`** window with quick switching across `15m`, `1h`, `3h`, `6h`, `12h`, `24h`, `48h`, `7d`, and custom `From–To` ranges.
-  - LibreNMS-native `port_bits` graph styling without neon glow, crisp hover tooltips, and `Cur / Avg / Max / 95th` stats.
-  - Optional **Auto-Carousel** across dashboards (default **OFF** — pinned to a single TV screen).
+  - Single-line topbar (`Title | 15m / 1h / 3h / Custom Dropdown | Live Date & Seconds`) with auto-fading controls.
+  - Default **`3h`** window with quick switching (`1`–`9`) across `15m`, `1h`, `3h`, `6h`, `12h`, `24h`, `3d`, `7d`, `30d` (plus `48h` compatibility and custom `From–To` ranges).
+  - **Dual-Solid Split-Band** IN (green) & OUT (blue) rendering so both directions remain clearly readable without hiding each other in Dark & Light themes, plus `Cur / Avg / Max / 95th` stats.
+  - **3-Way Zoom & Custom `N×N` Grid**: `Ctrl+Scroll` proportional grid zoom (`1×1` to viewport max), horizontal drag time-zoom on charts, click-to-inspect **Panel Zoom Modal**, live **Display Settings Drawer** (`s` / `,`) with custom `Cols × Rows` pagination, and **Auto-Carousel** supporting both **single-dashboard page rotation** and multi-dashboard playlists.
+  - **Full Keyboard Shortcuts (`?`)**: `←`/`→` pages/dashboards, `Space` play/pause, `f` fullscreen, `p` quick dashboard switcher, `Ctrl+F`/`/` filter, `a` alert/high-util filter, `Ctrl+0` auto-fit.
+- **Native LibreNMS Dashboard Widget (`Grapher Dashboards`)**:
+  - Automatically appears in LibreNMS Dashboard → **Add Widgets → Grapher Dashboards** (`/ajax/dash/grapher-list`) with **Compact List** and **Tile Grid** layouts; clicking any dashboard opens `/grapher/tv/{slug}` in a new tab.
+  - Unauthenticated direct visits to `/grapher/tv/{slug}` automatically redirect to LibreNMS login and return straight back to the intended TV display after login.
 - **Accurate Telemetry & Outage Distinction**:
   - **`DEVICE DOWN`**: Sharp drop to `0 bps` with red border & header status when `devices.status` or `ifOperStatus` goes down.
   - **`NO DATA` (SNMP / RRD Gap)**: Preserves `NaN` as segmented `NO DATA` amber bands (never draws false drops to `0 bps`).

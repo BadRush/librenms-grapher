@@ -117,6 +117,12 @@ export interface TvTelemetryPayload {
     panels: PanelTelemetry[];
 }
 
+export interface TvDashboardLink {
+    slug: string;
+    title: string;
+    panelCount?: number;
+}
+
 export interface TvBootstrap {
     slug: string;
     title: string;
@@ -126,7 +132,8 @@ export interface TvBootstrap {
     theme: ThemeMode;
     carouselEnabled: boolean;
     carouselIntervalSeconds: number;
-    carouselSlides: Array<{ slug: string; title: string }>;
+    carouselSlides: TvDashboardLink[];
+    dashboards?: TvDashboardLink[];
     timezone: string;
     token: string | null;
     dataUrl: string;

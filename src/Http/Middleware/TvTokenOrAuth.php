@@ -10,6 +10,7 @@ use BadRush\Grapher\Policies\GrapherDashboardPolicy;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 
 final class TvTokenOrAuth
@@ -77,6 +78,16 @@ final class TvTokenOrAuth
 
         if ($request->expectsJson()) {
             return response()->json(['message' => 'Unauthorized'], 403);
+        }
+
+        // Redirect unauthenticated browser visits to /grapher/tv/{slug} (without an explicit token)
+        // to LibreNMS login and preserve the requested TV URL in session url.intended.
+        $hasExplicitToken = is_string($rawToken) && $rawToken !== '';
+        $isImageEndpoint = str_ends_with(strtolower($request->path()), '.png');
+        if ($user === null && ! $hasExplicitToken && ! $isImageEndpoint) {
+            $loginUrl = Route::has('login') ? route('login') : url('/login');
+
+            return redirect()->guest($loginUrl);
         }
 
         abort(403);

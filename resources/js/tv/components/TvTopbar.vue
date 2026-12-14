@@ -1,27 +1,57 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { formatDateTimeLocal, formatLiveClock } from '@/shared/format';
 
-const props = defineProps<{
-    title: string;
-    activeRange: string;
-    timezone: string;
-    isOffline: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        title: string;
+        activeRange: string;
+        timezone: string;
+        isOffline: boolean;
+        pageIndex?: number;
+        totalPages?: number;
+        canNavigate?: boolean;
+        alertOnly?: boolean;
+        rotateActive?: boolean;
+        rotatePaused?: boolean;
+        searchOpen?: boolean;
+        searchQuery?: string;
+        controlsFaded?: boolean;
+    }>(),
+    {
+        pageIndex: 0,
+        totalPages: 1,
+        canNavigate: false,
+        alertOnly: false,
+        rotateActive: false,
+        rotatePaused: false,
+        searchOpen: false,
+        searchQuery: '',
+        controlsFaded: false,
+    },
+);
 
 const emit = defineEmits<{
     selectRange: [range: string];
     selectCustom: [from: number, to: number];
+    prevPage: [];
+    nextPage: [];
+    openSettings: [];
+    openShortcuts: [];
+    toggleRotatePause: [];
+    updateSearch: [query: string];
+    closeSearch: [];
 }>();
 
 const quickRanges = ['15m', '1h', '3h'];
-const moreRanges = ['6h', '12h', '24h', '48h', '7d'];
+const moreRanges = ['6h', '12h', '24h', '3d', '7d', '30d'];
 
 const menuOpen = ref(false);
 const customOpen = ref(false);
 const customFrom = ref('');
 const customTo = ref('');
 const clockText = ref('');
+const searchInputEl = ref<HTMLInputElement | null>(null);
 let clockTimer: number | null = null;
 
 const isMoreActive = computed(() => !quickRanges.includes(props.activeRange));
@@ -67,6 +97,24 @@ function closeAll(): void {
     customOpen.value = false;
 }
 
+function focusSearch(): void {
+    void nextTick(() => {
+        searchInputEl.value?.focus();
+        searchInputEl.value?.select();
+    });
+}
+
+defineExpose({ focusSearch });
+
+watch(
+    () => props.searchOpen,
+    (open) => {
+        if (open) {
+            focusSearch();
+        }
+    },
+);
+
 onMounted(() => {
     updateClock();
     clockTimer = window.setInterval(updateClock, 1000);
@@ -82,10 +130,36 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <header class="relative rounded-t-xl flex items-center justify-between gap-4 px-4 py-2.5 border-b border-[var(--lg-border)] bg-[var(--lg-card)]">
+    <header class="relative rounded-t-xl flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-b border-[var(--lg-border)] bg-[var(--lg-card)]">
         <div class="flex items-center gap-2.5 min-w-0">
             <h1 class="text-sm font-semibold tracking-tight text-[var(--lg-fg)] truncate">{{ title }}</h1>
+            <span
+                v-if="totalPages > 1"
+                class="rounded border border-[var(--lg-border)] bg-[var(--lg-bg)] px-1.5 py-0.5 font-mono text-xs tabular-nums text-[var(--lg-muted)] shrink-0"
+            >
+                {{ pageIndex + 1 }}/{{ totalPages }}
+            </span>
+            <span v-if="alertOnly" class="text-xs font-semibold text-amber-500 shrink-0">ALERT</span>
             <span v-if="isOffline" class="text-xs font-semibold text-amber-500 shrink-0">OFFLINE</span>
+        </div>
+
+        <div v-if="searchOpen" class="flex items-center gap-1.5" @click.stop>
+            <input
+                ref="searchInputEl"
+                type="text"
+                :value="searchQuery"
+                placeholder="Filter graphs…"
+                class="w-44 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2.5 py-1 text-xs text-[var(--lg-fg)] focus:border-[var(--lg-primary)] focus:outline-none"
+                @input="emit('updateSearch', ($event.target as HTMLInputElement).value)"
+            />
+            <button
+                type="button"
+                aria-label="Clear search"
+                class="rounded border border-[var(--lg-border)] px-2 py-1 text-xs text-[var(--lg-muted)] hover:text-[var(--lg-fg)]"
+                @click="emit('closeSearch')"
+            >
+                ×
+            </button>
         </div>
 
         <div class="relative flex items-center gap-1.5 shrink-0" @click.stop>
@@ -182,6 +256,61 @@ onBeforeUnmount(() => {
 
         <div class="flex items-center gap-2 shrink-0 text-xs tabular-nums text-[var(--lg-muted)]">
             <span>{{ clockText }}</span>
+
+            <div
+                class="flex items-center gap-0.5 border-l border-[var(--lg-border)] pl-2 transition-opacity duration-300"
+                :class="controlsFaded ? 'opacity-0 pointer-events-none' : 'opacity-100'"
+                @click.stop
+            >
+                <template v-if="canNavigate">
+                    <button
+                        type="button"
+                        title="Previous page (←)"
+                        aria-label="Previous page"
+                        class="rounded px-1.5 py-0.5 text-xs hover:bg-[var(--lg-accent)] hover:text-[var(--lg-fg)]"
+                        @click="emit('prevPage')"
+                    >
+                        ‹
+                    </button>
+                    <button
+                        type="button"
+                        title="Next page (→)"
+                        aria-label="Next page"
+                        class="rounded px-1.5 py-0.5 text-xs hover:bg-[var(--lg-accent)] hover:text-[var(--lg-fg)]"
+                        @click="emit('nextPage')"
+                    >
+                        ›
+                    </button>
+                </template>
+                <button
+                    v-if="rotateActive"
+                    type="button"
+                    :title="rotatePaused ? 'Resume Auto-Carousel (Space)' : 'Pause Auto-Carousel (Space)'"
+                    aria-label="Toggle Auto-Carousel"
+                    class="rounded px-1.5 py-0.5 text-xs hover:bg-[var(--lg-accent)] hover:text-[var(--lg-fg)]"
+                    @click="emit('toggleRotatePause')"
+                >
+                    {{ rotatePaused ? '▶' : '❚❚' }}
+                </button>
+                <button
+                    type="button"
+                    title="Display Settings (s)"
+                    aria-label="Display Settings"
+                    class="rounded px-1.5 py-0.5 text-xs hover:bg-[var(--lg-accent)] hover:text-[var(--lg-fg)]"
+                    @click="emit('openSettings')"
+                >
+                    ⚙
+                </button>
+                <button
+                    type="button"
+                    title="Keyboard Shortcuts (?)"
+                    aria-label="Keyboard Shortcuts"
+                    class="rounded px-1.5 py-0.5 font-mono text-xs hover:bg-[var(--lg-accent)] hover:text-[var(--lg-fg)]"
+                    @click="emit('openShortcuts')"
+                >
+                    ?
+                </button>
+            </div>
         </div>
     </header>
 </template>

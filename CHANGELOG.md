@@ -5,6 +5,24 @@ All notable changes to **`badrush/librenms-grapher`** will be documented in this
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-14
+
+### Added
+- **Native LibreNMS Dashboard Widget (`Grapher Dashboards`)**: Registered `POST /ajax/dash/grapher-list` (auto-discovered by LibreNMS `Add Widgets`) rendering accessible Grapher displays in **Compact List** or **Tile Grid** layouts, opening `/grapher/tv/{slug}` in a new tab (`target="_blank"`), with standard LibreNMS widget settings (Custom Title, Layout, Refresh Interval).
+- **3-Way Zoom & Inspect Mode**:
+  - `Ctrl+Scroll` proportional grid zoom (`1×1` fullscreen up to viewport max) + `Ctrl+0` reset to Auto Best-Fit with HUD toast.
+  - Click any panel title or `⤢` button to open the focused **Panel Inspect Modal** with independent timeframe selection (`15m..30d`, backed by lightweight `?panel={id}` telemetry fetch), drag time-zoom, and PNG export.
+  - Horizontal drag-to-zoom directly on any uPlot chart with `Reset` button / double-click restore.
+- **Custom `N×N` Grid, Live Display Settings Drawer & Single-Dashboard Auto-Carousel**:
+  - Live **Display Settings Drawer** (`s` / `,`) on `/grapher/tv/{slug}` with `Auto` / `1×1`..`4×3` presets, custom `Cols × Rows` (`1–6 × 1–6`), `Slides (Paginated)` vs `Scroll`, custom chart height, reboot-safe URL copy, and **Auto-Carousel** supporting **single-dashboard page rotation** (`This Dashboard Only`, e.g., cycling pages within Backbone alone) as well as multi-dashboard playlists.
+  - Exposed **Carousel Interval** (`15s`–`300s`) in Builder Display Settings and added `3d` / `30d` timeframes (`1`–`9` shortcuts synced with `BadRush/smoker`).
+- **Full NOC Keyboard Shortcuts**: Adopted `←`/`→` (prev/next page & cross-dashboard at ends), `Space` (play/pause auto-carousel), `f` (fullscreen), `p` (Quick Dashboard Switcher), `s`/`,` (Display Settings), `Ctrl+F`/`/` (graph search), `a` (alert/down/≥80% filter), `1`–`9` (timeframes), `?` (cheatsheet modal), and smart `Esc` cascade.
+
+### Changed
+- **Seamless Dual-Solid Split-Band IN/OUT Rendering**: Both Inbound (green) and Outbound (blue) series now render as contiguous solid translucent areas with the smaller series always cleanly in front and crisp `2px` strokes on top — zero hidden OUT lines and zero vertical alpha seams across `TimeSeriesChart.vue`, `pngExport.ts`, and `GdPngRenderer.php` (Dark & Light themes).
+- **Guest Login Redirect with Intended URL**: Unauthenticated browser visits to `/grapher/tv/{slug}` (without `?token=`) now redirect to the LibreNMS login page via `redirect()->guest()` and return directly to the requested TV display immediately after login, while invalid tokens, `.png` snapshots, and JSON APIs remain strictly `403`.
+- **95th Percentile Enabled by Default**: New panels in Builder and `PanelDef` now default to `show95th: true`.
+
 ## [0.1.6] - 2026-12-13
 
 ### Changed

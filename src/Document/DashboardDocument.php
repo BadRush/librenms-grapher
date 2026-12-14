@@ -7,7 +7,7 @@ namespace BadRush\Grapher\Document;
 final readonly class DashboardDocument
 {
     /** @var list<string> */
-    public const array VALID_TIMEFRAMES = ['15m', '1h', '3h', '6h', '12h', '24h', '48h', '7d'];
+    public const array VALID_TIMEFRAMES = ['15m', '1h', '3h', '6h', '12h', '24h', '48h', '3d', '7d', '30d'];
 
     /**
      * @param  list<ScaleDef>  $scales

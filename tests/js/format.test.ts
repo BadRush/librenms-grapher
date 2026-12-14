@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+    TV_TIMEFRAMES,
     computeNanGaps,
     computeTimeSplits,
+    drawDualSolidBands,
+    dualSolidPalette,
     formatAxisTick,
     formatBps,
     formatCapacity,
@@ -82,5 +85,34 @@ describe('format utilities', () => {
         const customSplits = computeTimeSplits(min, min + 10 * 3600, 'custom', 'Asia/Jakarta');
         expect(customSplits.length).toBeLessThanOrEqual(8);
         expect(customSplits.length).toBeGreaterThanOrEqual(3);
+
+        expect(TV_TIMEFRAMES).toHaveLength(9);
+        expect(formatAxisTick(min, '30d', 'Asia/Jakarta')).toBe('13/12');
+        expect(formatAxisTick(min, '3d', 'Asia/Jakarta')).toBe('13/12 07:03');
+    });
+
+    it('draws dual-solid split-band quads across IN/OUT crossover segments without throwing', () => {
+        const fill = vi.fn();
+        const mockCtx = {
+            fillStyle: '',
+            beginPath: vi.fn(),
+            moveTo: vi.fn(),
+            lineTo: vi.fn(),
+            closePath: vi.fn(),
+            fill,
+        } as unknown as CanvasRenderingContext2D;
+
+        const pal = dualSolidPalette(false);
+        // Segment 0->1 crosses from IN>OUT (200>50) to IN<OUT (50<200), splitting into 2 sub-bands (4 quads)
+        drawDualSolidBands(
+            mockCtx,
+            2,
+            [200, 50],
+            [50, 200],
+            (i) => i * 100,
+            (v) => 300 - v,
+            pal,
+        );
+        expect(fill).toHaveBeenCalledTimes(4);
     });
 });

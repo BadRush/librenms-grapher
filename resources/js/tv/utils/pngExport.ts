@@ -1,4 +1,12 @@
-import { computeNanGaps, computeTimeSplits, formatAxisTick, formatBps, formatCapacity } from '@/shared/format';
+import {
+    computeNanGaps,
+    computeTimeSplits,
+    drawDualSolidBands,
+    dualSolidPalette,
+    formatAxisTick,
+    formatBps,
+    formatCapacity,
+} from '@/shared/format';
 import type { PanelTelemetry, ThemeMode } from '@/shared/types';
 
 function loadVendorIcon(url: string | null | undefined): Promise<HTMLImageElement | null> {
@@ -41,9 +49,9 @@ export function renderCardToPngBlob(
         const fg = isLight ? '#0f172a' : '#f8fafc';
         const muted = isLight ? '#475569' : '#94a3b8';
         const gridColor = isLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(148, 163, 184, 0.14)';
-        const inFill = isLight ? 'rgba(0, 204, 0, 0.72)' : 'rgba(22, 163, 74, 0.72)';
-        const inLine = isLight ? '#009900' : '#22c55e';
-        const outLine = isLight ? '#0000ff' : '#38bdf8';
+        const pal = dualSolidPalette(isLight);
+        const inLine = pal.inStroke;
+        const outLine = pal.outStroke;
 
         const frameColor =
             panel.status === 'down'
@@ -211,49 +219,40 @@ export function renderCardToPngBlob(
             } else {
                 const inArr = panel.inBps ?? [];
                 const outArr = panel.outBps ?? [];
-                // Draw segmented In area + Out line
-                let segStart: number | null = null;
-                const drawSeg = (from: number, to: number): void => {
-                    ctx.beginPath();
-                    ctx.moveTo(xFor(from), yFor(0));
-                    for (let i = from; i <= to; i++) {
-                        ctx.lineTo(xFor(i), yFor(inArr[i] ?? 0));
-                    }
-                    ctx.lineTo(xFor(to), yFor(0));
-                    ctx.closePath();
-                    ctx.fillStyle = inFill;
-                    ctx.fill();
 
-                    ctx.beginPath();
-                    for (let i = from; i <= to; i++) {
-                        if (i === from) ctx.moveTo(xFor(i), yFor(inArr[i] ?? 0));
-                        else ctx.lineTo(xFor(i), yFor(inArr[i] ?? 0));
-                    }
-                    ctx.strokeStyle = inLine;
-                    ctx.lineWidth = 1.25;
-                    ctx.stroke();
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(padL, padT, plotW, plotH);
+                ctx.clip();
 
+                // Pass 1: Dual-Solid split-band fills (smaller series always in front)
+                drawDualSolidBands(ctx, ts.length, inArr, outArr, xFor, yFor, pal);
+
+                // Pass 2: Crisp 2px strokes on top
+                const drawStroke = (arr: Array<number | null>, color: string): void => {
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 2;
                     ctx.beginPath();
-                    for (let i = from; i <= to; i++) {
-                        if (i === from) ctx.moveTo(xFor(i), yFor(outArr[i] ?? 0));
-                        else ctx.lineTo(xFor(i), yFor(outArr[i] ?? 0));
+                    let drawing = false;
+                    for (let i = 0; i < ts.length; i++) {
+                        const v = arr[i];
+                        if (v === null || v === undefined) {
+                            drawing = false;
+                            continue;
+                        }
+                        if (!drawing) {
+                            ctx.moveTo(xFor(i), yFor(v));
+                            drawing = true;
+                        } else {
+                            ctx.lineTo(xFor(i), yFor(v));
+                        }
                     }
-                    ctx.strokeStyle = outLine;
-                    ctx.lineWidth = 1.6;
                     ctx.stroke();
                 };
 
-                for (let i = 0; i < ts.length; i++) {
-                    if (inArr[i] !== null && inArr[i] !== undefined) {
-                        if (segStart === null) segStart = i;
-                    } else if (segStart !== null) {
-                        drawSeg(segStart, i - 1);
-                        segStart = null;
-                    }
-                }
-                if (segStart !== null) {
-                    drawSeg(segStart, ts.length - 1);
-                }
+                drawStroke(inArr, inLine);
+                drawStroke(outArr, outLine);
+                ctx.restore();
 
                 if (panel.show95th && panel.stats) {
                     const y95 = Math.round(yFor(panel.stats.in.p95)) + 0.5;

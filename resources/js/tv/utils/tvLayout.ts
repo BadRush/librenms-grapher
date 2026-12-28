@@ -1,5 +1,16 @@
-import { TV_TIMEFRAMES } from '@/shared/format';
-import type { TvBootstrap } from '@/shared/types';
+import {
+    DEFAULT_CURVE_MODE,
+    DEFAULT_GRAPH_PALETTE,
+    DEFAULT_GRAPH_STYLE,
+    DEFAULT_LINE_WIDTH,
+    normalizeCurveMode,
+    normalizeGraphPalette,
+    normalizeGraphStyle,
+    normalizeLineWidth,
+    sanitizeHexColor,
+    TV_TIMEFRAMES,
+} from '@/shared/format';
+import type { GraphCurveMode, GraphLineWidth, GraphPaletteId, GraphStyle, TvBootstrap } from '@/shared/types';
 
 export type TvFlowMode = 'slides' | 'scroll';
 export type TvRotateScope = 'dashboard' | 'all';
@@ -13,6 +24,12 @@ export interface TvDisplayPrefs {
     rotateScope: TvRotateScope;
     chartHeight: number;
     gridZoom: number;
+    colorPalette: GraphPaletteId;
+    customInColor: string | null;
+    customOutColor: string | null;
+    graphStyle: GraphStyle;
+    curveMode: GraphCurveMode;
+    lineWidth: GraphLineWidth;
 }
 
 export interface TvZoomStep {
@@ -91,6 +108,12 @@ export function defaultTvPrefs(bootstrap: TvBootstrap): TvDisplayPrefs {
         rotateScope: isPlaylistToken ? 'all' : 'dashboard',
         chartHeight: 0,
         gridZoom: 0,
+        colorPalette: normalizeGraphPalette(bootstrap.colorPalette),
+        customInColor: sanitizeHexColor(bootstrap.customInColor),
+        customOutColor: sanitizeHexColor(bootstrap.customOutColor),
+        graphStyle: normalizeGraphStyle(bootstrap.graphStyle),
+        curveMode: normalizeCurveMode(bootstrap.curveMode),
+        lineWidth: normalizeLineWidth(bootstrap.lineWidth),
     };
 }
 
@@ -142,6 +165,30 @@ export function loadTvPrefs(slug: string, bootstrap: TvBootstrap, search: string
     if (zoomParam !== null) {
         merged.gridZoom = clampGridZoom(zoomParam);
     }
+    const paletteParam = params.get('palette');
+    if (paletteParam !== null) {
+        merged.colorPalette = normalizeGraphPalette(paletteParam);
+    }
+    const inColorParam = sanitizeHexColor(params.get('inColor'));
+    if (inColorParam !== null) {
+        merged.customInColor = inColorParam;
+    }
+    const outColorParam = sanitizeHexColor(params.get('outColor'));
+    if (outColorParam !== null) {
+        merged.customOutColor = outColorParam;
+    }
+    const styleParam = params.get('style');
+    if (styleParam !== null) {
+        merged.graphStyle = normalizeGraphStyle(styleParam);
+    }
+    const curveParam = params.get('curve');
+    if (curveParam !== null) {
+        merged.curveMode = normalizeCurveMode(curveParam);
+    }
+    const lineParam = params.get('line');
+    if (lineParam !== null) {
+        merged.lineWidth = normalizeLineWidth(lineParam);
+    }
 
     return merged;
 }
@@ -156,6 +203,12 @@ export function sanitizeTvPrefs(raw: Partial<TvDisplayPrefs>, fallback: TvDispla
         rotateScope: raw.rotateScope === 'all' ? 'all' : 'dashboard',
         chartHeight: raw.chartHeight !== undefined ? clampChartHeight(raw.chartHeight) : fallback.chartHeight,
         gridZoom: raw.gridZoom !== undefined ? clampGridZoom(raw.gridZoom) : fallback.gridZoom,
+        colorPalette: raw.colorPalette !== undefined ? normalizeGraphPalette(raw.colorPalette) : fallback.colorPalette,
+        customInColor: raw.customInColor !== undefined ? sanitizeHexColor(raw.customInColor) : fallback.customInColor,
+        customOutColor: raw.customOutColor !== undefined ? sanitizeHexColor(raw.customOutColor) : fallback.customOutColor,
+        graphStyle: raw.graphStyle !== undefined ? normalizeGraphStyle(raw.graphStyle) : fallback.graphStyle,
+        curveMode: raw.curveMode !== undefined ? normalizeCurveMode(raw.curveMode) : fallback.curveMode,
+        lineWidth: raw.lineWidth !== undefined ? normalizeLineWidth(raw.lineWidth) : fallback.lineWidth,
     };
 }
 
@@ -195,6 +248,22 @@ export function buildTvShareUrl(
     }
     if (prefs.chartHeight > 0) {
         url.searchParams.set('chartH', String(prefs.chartHeight));
+    }
+    if (prefs.colorPalette !== DEFAULT_GRAPH_PALETTE) {
+        url.searchParams.set('palette', prefs.colorPalette);
+    }
+    if (prefs.colorPalette === 'custom') {
+        if (prefs.customInColor) url.searchParams.set('inColor', prefs.customInColor);
+        if (prefs.customOutColor) url.searchParams.set('outColor', prefs.customOutColor);
+    }
+    if (prefs.graphStyle !== DEFAULT_GRAPH_STYLE) {
+        url.searchParams.set('style', prefs.graphStyle);
+    }
+    if (prefs.curveMode !== DEFAULT_CURVE_MODE) {
+        url.searchParams.set('curve', prefs.curveMode);
+    }
+    if (prefs.lineWidth !== DEFAULT_LINE_WIDTH) {
+        url.searchParams.set('line', prefs.lineWidth);
     }
     return url.toString();
 }

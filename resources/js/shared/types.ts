@@ -3,6 +3,18 @@ export type OverlayMetric = 'in' | 'out' | 'total' | 'both';
 export type CapacitySource = 'ifSpeed' | 'manual';
 export type YAxisMode = 'auto' | 'capacity';
 export type ThemeMode = 'dark' | 'light';
+export type GraphPaletteId =
+    | 'sage-slate'
+    | 'nord-matte'
+    | 'ocean-indigo'
+    | 'eucalyptus-sand'
+    | 'steel-terracotta'
+    | 'olive-lavender'
+    | 'classic'
+    | 'custom';
+export type GraphStyle = 'gradient' | 'in-fill-out-line' | 'mirrored' | 'lines';
+export type GraphCurveMode = 'smooth' | 'linear';
+export type GraphLineWidth = 'thin' | 'normal' | 'bold';
 
 export interface ScaleStop {
     minPct: number;
@@ -55,6 +67,12 @@ export interface DashboardDef {
     defaultTimeframe: string;
     refreshSeconds: number;
     theme: ThemeMode;
+    colorPalette?: GraphPaletteId;
+    customInColor?: string | null;
+    customOutColor?: string | null;
+    graphStyle?: GraphStyle;
+    curveMode?: GraphCurveMode;
+    lineWidth?: GraphLineWidth;
     carouselEnabled: boolean;
     carouselIntervalSeconds: number;
     tvTokenEnabled?: boolean;
@@ -130,6 +148,12 @@ export interface TvBootstrap {
     defaultTimeframe: string;
     refreshSeconds: number;
     theme: ThemeMode;
+    colorPalette?: GraphPaletteId;
+    customInColor?: string | null;
+    customOutColor?: string | null;
+    graphStyle?: GraphStyle;
+    curveMode?: GraphCurveMode;
+    lineWidth?: GraphLineWidth;
     carouselEnabled: boolean;
     carouselIntervalSeconds: number;
     carouselSlides: TvDashboardLink[];

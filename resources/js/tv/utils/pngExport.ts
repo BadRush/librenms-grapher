@@ -1,13 +1,31 @@
 import {
     computeNanGaps,
     computeTimeSplits,
-    drawDualSolidBands,
-    dualSolidPalette,
+    drawSmoothInOutGraph,
     formatAxisTick,
     formatBps,
     formatCapacity,
+    hexToRgba,
+    normalizeGraphStyle,
+    resolveGraphPalette,
 } from '@/shared/format';
-import type { PanelTelemetry, ThemeMode } from '@/shared/types';
+import type {
+    GraphCurveMode,
+    GraphLineWidth,
+    GraphPaletteId,
+    GraphStyle,
+    PanelTelemetry,
+    ThemeMode,
+} from '@/shared/types';
+
+export interface PngPaletteOptions {
+    paletteId?: GraphPaletteId;
+    customInColor?: string | null;
+    customOutColor?: string | null;
+    graphStyle?: GraphStyle;
+    curveMode?: GraphCurveMode;
+    lineWidth?: GraphLineWidth;
+}
 
 function loadVendorIcon(url: string | null | undefined): Promise<HTMLImageElement | null> {
     if (!url) return Promise.resolve(null);
@@ -25,6 +43,7 @@ export function renderCardToPngBlob(
     rangeLabel: string,
     theme: ThemeMode,
     timezone: string,
+    paletteOpts: PngPaletteOptions = {},
 ): Promise<Blob | null> {
     return loadVendorIcon(panel.iconUrl).then(
         (iconImg) =>
@@ -48,8 +67,13 @@ export function renderCardToPngBlob(
         const border = isLight ? '#cbd5e1' : '#1e293b';
         const fg = isLight ? '#0f172a' : '#f8fafc';
         const muted = isLight ? '#475569' : '#94a3b8';
-        const gridColor = isLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(148, 163, 184, 0.14)';
-        const pal = dualSolidPalette(isLight);
+        const gridColor = isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 184, 0.11)';
+        const pal = resolveGraphPalette(
+            paletteOpts.paletteId,
+            isLight,
+            paletteOpts.customInColor,
+            paletteOpts.customOutColor,
+        );
         const inLine = pal.inStroke;
         const outLine = pal.outStroke;
 
@@ -123,7 +147,11 @@ export function renderCardToPngBlob(
 
         const ts = panel.timestamps;
         if (ts.length >= 2) {
+            const graphStyle = normalizeGraphStyle(paletteOpts.graphStyle);
+            const mirrored = !panel.overlaySeries && graphStyle === 'mirrored';
             let rawMax = 1_000_000;
+            let rawMaxIn = 1_000_000;
+            let rawMaxOut = 1_000_000;
             if (panel.overlaySeries) {
                 for (const s of panel.overlaySeries) {
                     for (const v of s.values) {
@@ -132,27 +160,45 @@ export function renderCardToPngBlob(
                 }
             } else {
                 for (const v of panel.inBps ?? []) {
-                    if (v !== null && v > rawMax) rawMax = v;
+                    if (v !== null && v > rawMaxIn) rawMaxIn = v;
                 }
                 for (const v of panel.outBps ?? []) {
-                    if (v !== null && v > rawMax) rawMax = v;
+                    if (v !== null && v > rawMaxOut) rawMaxOut = v;
                 }
+                rawMax = Math.max(rawMaxIn, rawMaxOut);
             }
 
-            const yMax =
-                panel.yAxisMode === 'capacity' && panel.capacityBps > 0
-                    ? panel.capacityBps
-                    : Math.max(1_000_000, rawMax * 1.15);
+            let yMax: number;
+            let yMin: number;
+            if (mirrored) {
+                yMax =
+                    panel.yAxisMode === 'capacity' && panel.capacityBps > 0
+                        ? panel.capacityBps
+                        : Math.max(1_000_000, rawMaxIn * 1.15);
+                yMin =
+                    panel.yAxisMode === 'capacity' && panel.capacityBps > 0
+                        ? -panel.capacityBps
+                        : -Math.max(yMax * 0.25, rawMaxOut * 1.15);
+            } else {
+                yMax =
+                    panel.yAxisMode === 'capacity' && panel.capacityBps > 0
+                        ? panel.capacityBps
+                        : Math.max(1_000_000, rawMax * 1.15);
+                yMin = 0;
+            }
+            const ySpan = Math.max(1, yMax - yMin);
 
             const xFor = (i: number): number => padL + (i / (ts.length - 1)) * plotW;
             const yFor = (bps: number): number =>
-                padT + plotH - (Math.min(yMax, Math.max(0, bps)) / yMax) * plotH;
+                padT + plotH - ((Math.min(yMax, Math.max(yMin, bps)) - yMin) / ySpan) * plotH;
 
             ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
             ctx.textAlign = 'right';
             ctx.textBaseline = 'middle';
-            for (let i = 0; i <= 4; i++) {
-                const v = (yMax / 4) * i;
+            const yTicks = mirrored
+                ? [yMin, yMin / 2, 0, yMax / 2, yMax]
+                : [0, yMax * 0.25, yMax * 0.5, yMax * 0.75, yMax];
+            for (const v of yTicks) {
                 const y = Math.round(yFor(v)) + 0.5;
                 ctx.strokeStyle = gridColor;
                 ctx.beginPath();
@@ -160,7 +206,7 @@ export function renderCardToPngBlob(
                 ctx.lineTo(padL + plotW, y);
                 ctx.stroke();
                 ctx.fillStyle = muted;
-                ctx.fillText(formatBps(v), padL - 6, y);
+                ctx.fillText(formatBps(Math.abs(v)), padL - 6, y);
             }
 
             ctx.textAlign = 'center';
@@ -225,40 +271,21 @@ export function renderCardToPngBlob(
                 ctx.rect(padL, padT, plotW, plotH);
                 ctx.clip();
 
-                // Pass 1: Dual-Solid split-band fills (smaller series always in front)
-                drawDualSolidBands(ctx, ts.length, inArr, outArr, xFor, yFor, pal);
-
-                // Pass 2: Crisp 2px strokes on top
-                const drawStroke = (arr: Array<number | null>, color: string): void => {
-                    ctx.strokeStyle = color;
-                    ctx.lineWidth = 2;
-                    ctx.beginPath();
-                    let drawing = false;
-                    for (let i = 0; i < ts.length; i++) {
-                        const v = arr[i];
-                        if (v === null || v === undefined) {
-                            drawing = false;
-                            continue;
-                        }
-                        if (!drawing) {
-                            ctx.moveTo(xFor(i), yFor(v));
-                            drawing = true;
-                        } else {
-                            ctx.lineTo(xFor(i), yFor(v));
-                        }
-                    }
-                    ctx.stroke();
-                };
-
-                drawStroke(inArr, inLine);
-                drawStroke(outArr, outLine);
+                drawSmoothInOutGraph(ctx, ts.length, inArr, outArr, xFor, yFor, pal, {
+                    graphStyle,
+                    curveMode: paletteOpts.curveMode ?? 'smooth',
+                    lineWidth: paletteOpts.lineWidth,
+                    plotLeft: padL,
+                    plotRight: padL + plotW,
+                    zeroLineColor: isLight ? 'rgba(15, 23, 42, 0.28)' : 'rgba(148, 163, 184, 0.35)',
+                });
                 ctx.restore();
 
                 if (panel.show95th && panel.stats) {
                     const y95 = Math.round(yFor(panel.stats.in.p95)) + 0.5;
                     ctx.save();
-                    ctx.setLineDash([4, 3]);
-                    ctx.strokeStyle = '#ef4444';
+                    ctx.setLineDash([4, 4]);
+                    ctx.strokeStyle = hexToRgba(pal.p95Stroke, 0.72);
                     ctx.lineWidth = 1;
                     ctx.beginPath();
                     ctx.moveTo(padL, y95);
@@ -335,8 +362,9 @@ export async function copyOrDownloadPanelPng(
     theme: ThemeMode,
     timezone: string,
     mode: 'copy' | 'save',
+    paletteOpts: PngPaletteOptions = {},
 ): Promise<'copied' | 'saved'> {
-    const blob = await renderCardToPngBlob(panel, rangeLabel, theme, timezone);
+    const blob = await renderCardToPngBlob(panel, rangeLabel, theme, timezone, paletteOpts);
     if (!blob) {
         return 'saved';
     }

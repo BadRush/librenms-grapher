@@ -124,6 +124,12 @@ final class DashboardController extends Controller
                 carouselIntervalSeconds: $doc->carouselIntervalSeconds,
                 scales: $doc->scales,
                 panels: $doc->panels,
+                colorPalette: $doc->colorPalette,
+                customInColor: $doc->customInColor,
+                customOutColor: $doc->customOutColor,
+                graphStyle: $doc->graphStyle,
+                curveMode: $doc->curveMode,
+                lineWidth: $doc->lineWidth,
             ));
 
             return $model;
@@ -211,6 +217,12 @@ final class DashboardController extends Controller
                 carouselIntervalSeconds: $doc->carouselIntervalSeconds,
                 scales: $doc->scales,
                 panels: $doc->panels,
+                colorPalette: $doc->colorPalette,
+                customInColor: $doc->customInColor,
+                customOutColor: $doc->customOutColor,
+                graphStyle: $doc->graphStyle,
+                curveMode: $doc->curveMode,
+                lineWidth: $doc->lineWidth,
             ));
 
             return $model;

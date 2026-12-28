@@ -4,12 +4,17 @@ import {
     computeNanGaps,
     computeTimeSplits,
     drawDualSolidBands,
+    drawSmoothInOutGraph,
     dualSolidPalette,
     formatAxisTick,
     formatBps,
     formatCapacity,
     formatDateTimeLocal,
     formatLiveClock,
+    lineWidthToPx,
+    normalizeCurveMode,
+    normalizeGraphStyle,
+    normalizeLineWidth,
 } from '@/shared/format';
 
 describe('format utilities', () => {
@@ -91,28 +96,93 @@ describe('format utilities', () => {
         expect(formatAxisTick(min, '3d', 'Asia/Jakarta')).toBe('13/12 07:03');
     });
 
-    it('draws dual-solid split-band quads across IN/OUT crossover segments without throwing', () => {
+    it('draws smooth gradient IN/OUT overlays and resolves curated/custom palettes cleanly', () => {
         const fill = vi.fn();
+        const stroke = vi.fn();
+        const addColorStop = vi.fn();
         const mockCtx = {
             fillStyle: '',
+            strokeStyle: '',
+            lineWidth: 1,
+            lineJoin: 'round',
+            lineCap: 'round',
+            createLinearGradient: vi.fn(() => ({ addColorStop })),
             beginPath: vi.fn(),
             moveTo: vi.fn(),
             lineTo: vi.fn(),
+            bezierCurveTo: vi.fn(),
             closePath: vi.fn(),
             fill,
+            stroke,
         } as unknown as CanvasRenderingContext2D;
 
         const pal = dualSolidPalette(false);
-        // Segment 0->1 crosses from IN>OUT (200>50) to IN<OUT (50<200), splitting into 2 sub-bands (4 quads)
+        expect(pal.id).toBe('sage-slate');
+        expect(pal.inStroke).toBe('#4ea878');
+        expect(pal.outStroke).toBe('#5b9bd5');
+
         drawDualSolidBands(
             mockCtx,
-            2,
-            [200, 50],
-            [50, 200],
+            3,
+            [200, 50, 180],
+            [50, 200, 90],
             (i) => i * 100,
             (v) => 300 - v,
             pal,
         );
-        expect(fill).toHaveBeenCalledTimes(4);
+        // 1 smooth gradient fill for IN + 1 for OUT, 1 smooth stroke for IN + 1 for OUT
+        expect(fill).toHaveBeenCalledTimes(2);
+        expect(stroke).toHaveBeenCalledTimes(2);
+
+        // Classic (OUT Line): IN fills once, OUT is line-only (2 strokes)
+        fill.mockClear();
+        stroke.mockClear();
+        drawSmoothInOutGraph(mockCtx, 3, [200, 50, 180], [50, 200, 90], (i) => i * 100, (v) => 300 - v, pal, {
+            graphStyle: 'in-fill-out-line',
+            lineWidth: 'bold',
+        });
+        expect(fill).toHaveBeenCalledTimes(1);
+        expect(stroke).toHaveBeenCalledTimes(2);
+
+        // Lines Only: zero fills, 2 strokes
+        fill.mockClear();
+        stroke.mockClear();
+        drawSmoothInOutGraph(mockCtx, 3, [200, 50, 180], [50, 200, 90], (i) => i * 100, (v) => 300 - v, pal, {
+            graphStyle: 'lines',
+            curveMode: 'linear',
+        });
+        expect(fill).toHaveBeenCalledTimes(0);
+        expect(stroke).toHaveBeenCalledTimes(2);
+
+        // Mirrored (Up/Down): 2 fills (IN up + OUT down), 3 strokes (IN + OUT + 0 baseline)
+        fill.mockClear();
+        stroke.mockClear();
+        const yVals: number[] = [];
+        drawSmoothInOutGraph(
+            mockCtx,
+            3,
+            [200, 50, 180],
+            [50, 200, 90],
+            (i) => i * 100,
+            (v) => {
+                yVals.push(v);
+                return 150 - v * 0.5;
+            },
+            pal,
+            { graphStyle: 'mirrored', plotLeft: 0, plotRight: 200 },
+        );
+        expect(fill).toHaveBeenCalledTimes(2);
+        expect(stroke).toHaveBeenCalledTimes(3);
+        expect(yVals.some((v) => v < 0)).toBe(true);
+
+        expect(normalizeGraphStyle('in-fill-out-line')).toBe('in-fill-out-line');
+        expect(normalizeGraphStyle('invalid')).toBe('gradient');
+        expect(normalizeCurveMode('linear')).toBe('linear');
+        expect(normalizeCurveMode('unknown')).toBe('smooth');
+        expect(normalizeLineWidth('bold')).toBe('bold');
+        expect(normalizeLineWidth('huge')).toBe('normal');
+        expect(lineWidthToPx('thin')).toBe(1.2);
+        expect(lineWidthToPx('normal')).toBe(1.6);
+        expect(lineWidthToPx('bold')).toBe(2.2);
     });
 });

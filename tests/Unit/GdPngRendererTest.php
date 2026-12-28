@@ -53,12 +53,23 @@ final class GdPngRendererTest extends TestCase
         ];
 
         foreach (['dark', 'light'] as $theme) {
-            $png = $renderer->renderPanel($panel, '3h', $theme, 'Asia/Jakarta');
-            self::assertStringStartsWith("\x89PNG\r\n\x1a\n", $png);
-            $info = getimagesizefromstring($png);
-            self::assertIsArray($info);
-            self::assertSame(640, $info[0]);
-            self::assertSame(310, $info[1]);
+            foreach (['gradient', 'in-fill-out-line', 'mirrored', 'lines'] as $style) {
+                $png = $renderer->renderPanel(
+                    panel: $panel,
+                    rangeLabel: '3h',
+                    theme: $theme,
+                    timezone: 'Asia/Jakarta',
+                    colorPalette: 'sage-slate',
+                    graphStyle: $style,
+                    curveMode: $style === 'lines' ? 'linear' : 'smooth',
+                    lineWidth: $style === 'in-fill-out-line' ? 'bold' : 'normal',
+                );
+                self::assertStringStartsWith("\x89PNG\r\n\x1a\n", $png);
+                $info = getimagesizefromstring($png);
+                self::assertIsArray($info);
+                self::assertSame(640, $info[0]);
+                self::assertSame(310, $info[1]);
+            }
         }
 
         $dashPng = $renderer->renderDashboard([

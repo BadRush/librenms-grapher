@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BadRush\Grapher\Render;
 
 use BadRush\Grapher\Services\AssetStorageService;
+use BadRush\Grapher\Support\GraphPalette;
 use DateTimeImmutable;
 use DateTimeZone;
 use GdImage;
@@ -42,6 +43,12 @@ final class GdPngRenderer
         int $layoutCols,
         string $theme,
         string $timezone,
+        string $colorPalette = GraphPalette::DEFAULT_PALETTE,
+        ?string $customInColor = null,
+        ?string $customOutColor = null,
+        string $graphStyle = GraphPalette::DEFAULT_STYLE,
+        string $curveMode = GraphPalette::DEFAULT_CURVE,
+        string $lineWidth = GraphPalette::DEFAULT_LINE_WIDTH,
     ): string {
         $cols = max(1, min(4, $layoutCols));
         /** @var list<array<string, mixed>> $panels */
@@ -82,7 +89,7 @@ final class GdPngRenderer
         $totalH = $topbarH + ($pad * 2) + ($totalRows * $cardH) + (max(0, $totalRows - 1) * $gap);
 
         $img = $this->createCanvas($totalW, $totalH);
-        $pal = $this->palette($img, $theme);
+        $pal = $this->palette($img, $theme, $colorPalette, $customInColor, $customOutColor);
 
         imagefilledrectangle($img, 0, 0, $totalW - 1, $totalH - 1, $pal['bg']);
         imagefilledrectangle($img, 0, 0, $totalW - 1, $topbarH - 1, $pal['card']);
@@ -92,8 +99,26 @@ final class GdPngRenderer
         $clockStr = $this->formatClock($generatedAt, $timezone);
         $this->drawTextRight($img, 9.5, $totalW - $pad, 27, $pal['muted'], $clockStr, bold: false);
 
+        $normStyle = GraphPalette::normalizeStyle($graphStyle);
+        $normCurve = GraphPalette::normalizeCurve($curveMode);
+        $normLine = GraphPalette::normalizeLineWidth($lineWidth);
+
         foreach ($placed as $item) {
-            $this->drawCard($img, $pal, $item['panel'], $rangeLabel, $theme, $timezone, $item['x'], $item['y'], $item['w'], $item['h']);
+            $this->drawCard(
+                $img,
+                $pal,
+                $item['panel'],
+                $rangeLabel,
+                $theme,
+                $timezone,
+                $item['x'],
+                $item['y'],
+                $item['w'],
+                $item['h'],
+                $normStyle,
+                $normCurve,
+                $normLine,
+            );
         }
 
         return $this->exportPng($img);
@@ -109,20 +134,55 @@ final class GdPngRenderer
         string $timezone,
         int $width = 640,
         int $height = 310,
+        string $colorPalette = GraphPalette::DEFAULT_PALETTE,
+        ?string $customInColor = null,
+        ?string $customOutColor = null,
+        string $graphStyle = GraphPalette::DEFAULT_STYLE,
+        string $curveMode = GraphPalette::DEFAULT_CURVE,
+        string $lineWidth = GraphPalette::DEFAULT_LINE_WIDTH,
     ): string {
         $w = max(320, min(1600, $width));
         $h = max(200, min(900, $height));
         $img = $this->createCanvas($w, $h);
-        $pal = $this->palette($img, $theme);
+        $pal = $this->palette($img, $theme, $colorPalette, $customInColor, $customOutColor);
 
         imagefilledrectangle($img, 0, 0, $w - 1, $h - 1, $pal['bg']);
-        $this->drawCard($img, $pal, $panel, $rangeLabel, $theme, $timezone, 0, 0, $w, $h);
+        $this->drawCard(
+            $img,
+            $pal,
+            $panel,
+            $rangeLabel,
+            $theme,
+            $timezone,
+            0,
+            0,
+            $w,
+            $h,
+            GraphPalette::normalizeStyle($graphStyle),
+            GraphPalette::normalizeCurve($curveMode),
+            GraphPalette::normalizeLineWidth($lineWidth),
+        );
 
         return $this->exportPng($img);
     }
 
     /**
-     * @param  array<string, int>  $pal
+     * @param  array{
+     *     bg: int,
+     *     card: int,
+     *     border: int,
+     *     fg: int,
+     *     muted: int,
+     *     grid: int,
+     *     inLine: int,
+     *     outLine: int,
+     *     p95Line: int,
+     *     inRgb: array{0: int, 1: int, 2: int},
+     *     outRgb: array{0: int, 1: int, 2: int},
+     *     red: int,
+     *     amber: int,
+     *     gapFill: int
+     * }  $pal
      * @param  array<string, mixed>  $panel
      */
     private function drawCard(
@@ -136,6 +196,9 @@ final class GdPngRenderer
         int $oy,
         int $w,
         int $h,
+        string $graphStyle,
+        string $curveMode,
+        string $lineWidth,
     ): void {
         $status = is_string($panel['status'] ?? null) ? $panel['status'] : 'up';
         $scaleHex = is_string($panel['scaleColor'] ?? null) ? $panel['scaleColor'] : '#22c55e';
@@ -201,7 +264,11 @@ final class GdPngRenderer
         $outArr = is_array($panel['outBps'] ?? null) ? $panel['outBps'] : [];
 
         if (count($ts) >= 2) {
+            $mirrored = $overlaySeries === null && $graphStyle === 'mirrored';
             $rawMax = 1_000_000.0;
+            $rawMaxIn = 1_000_000.0;
+            $rawMaxOut = 1_000_000.0;
+
             if ($overlaySeries !== null) {
                 foreach ($overlaySeries as $s) {
                     $vals = is_array($s['values'] ?? null) ? $s['values'] : [];
@@ -213,32 +280,46 @@ final class GdPngRenderer
                 }
             } else {
                 foreach ($inArr as $v) {
-                    if (is_numeric($v) && (float) $v > $rawMax) {
-                        $rawMax = (float) $v;
+                    if (is_numeric($v) && (float) $v > $rawMaxIn) {
+                        $rawMaxIn = (float) $v;
                     }
                 }
                 foreach ($outArr as $v) {
-                    if (is_numeric($v) && (float) $v > $rawMax) {
-                        $rawMax = (float) $v;
+                    if (is_numeric($v) && (float) $v > $rawMaxOut) {
+                        $rawMaxOut = (float) $v;
                     }
                 }
+                $rawMax = max($rawMaxIn, $rawMaxOut);
             }
 
             $yAxisMode = is_string($panel['yAxisMode'] ?? null) ? $panel['yAxisMode'] : 'auto';
-            $yMax = ($yAxisMode === 'capacity' && $capBps > 0.0)
-                ? $capBps
-                : max(1_000_000.0, $rawMax * 1.15);
+            if ($mirrored) {
+                $yMax = ($yAxisMode === 'capacity' && $capBps > 0.0)
+                    ? $capBps
+                    : max(1_000_000.0, $rawMaxIn * 1.15);
+                $yMin = ($yAxisMode === 'capacity' && $capBps > 0.0)
+                    ? -$capBps
+                    : -max($yMax * 0.25, $rawMaxOut * 1.15);
+            } else {
+                $yMax = ($yAxisMode === 'capacity' && $capBps > 0.0)
+                    ? $capBps
+                    : max(1_000_000.0, $rawMax * 1.15);
+                $yMin = 0.0;
+            }
+            $ySpan = max(1.0, $yMax - $yMin);
 
             $count = count($ts);
             $xFor = static fn (int $i): int => (int) round($padL + ($i / ($count - 1)) * $plotW);
-            $yFor = static fn (float $bps): int => (int) round($padT + $plotH - (min($yMax, max(0.0, $bps)) / $yMax) * $plotH);
+            $yFor = static fn (float $bps): int => (int) round($padT + $plotH - ((min($yMax, max($yMin, $bps)) - $yMin) / $ySpan) * $plotH);
 
-            // Y grid & labels
-            for ($i = 0; $i <= 4; $i++) {
-                $val = ($yMax / 4.0) * $i;
+            // Y grid & labels (always positive absolute labels even in mirrored mode)
+            $yTicks = $mirrored
+                ? [$yMin, $yMin / 2.0, 0.0, $yMax / 2.0, $yMax]
+                : [0.0, $yMax * 0.25, $yMax * 0.5, $yMax * 0.75, $yMax];
+            foreach ($yTicks as $val) {
                 $gy = $yFor($val);
                 imageline($img, $padL, $gy, $padR, $gy, $pal['grid']);
-                $this->drawTextRight($img, 8.0, $padL - 6, $gy + 4, $pal['muted'], $this->formatBps($val), bold: false);
+                $this->drawTextRight($img, 8.0, $padL - 6, $gy + 4, $pal['muted'], $this->formatBps(abs($val)), bold: false);
             }
 
             // X grid & round timezone-aligned labels
@@ -277,14 +358,30 @@ final class GdPngRenderer
                     $this->drawPolyline($img, $vals, $xFor, $yFor, $col, $dashed);
                 }
             } else {
-                $this->drawInOutSeries($img, $pal, $count, $inArr, $outArr, $xFor, $yFor);
+                $this->drawInOutSeries(
+                    $img,
+                    $pal,
+                    $count,
+                    $inArr,
+                    $outArr,
+                    $xFor,
+                    $yFor,
+                    $padL,
+                    $padR,
+                    $padT,
+                    $padB,
+                    $theme === 'light',
+                    $graphStyle,
+                    $curveMode,
+                    $lineWidth,
+                );
 
                 $show95th = (bool) ($panel['show95th'] ?? false);
                 if ($show95th && is_array($panel['stats']['in'] ?? null)) {
                     $p95 = is_numeric($panel['stats']['in']['p95'] ?? null) ? (float) $panel['stats']['in']['p95'] : 0.0;
                     $y95 = $yFor($p95);
                     if ($y95 >= $padT && $y95 <= $padB) {
-                        $this->drawDashedHLine($img, $padL, $padR, $y95, $pal['red']);
+                        $this->drawDashedHLine($img, $padL, $padR, $y95, $pal['p95Line']);
                     }
                 }
             }
@@ -341,7 +438,10 @@ final class GdPngRenderer
     }
 
     /**
-     * @param  array<string, int>  $pal
+     * Draw smooth monotone-clamped IN & OUT curves with soft vertical gradient fades
+     * so overlapping/crossing regions blend naturally without vertical color seams.
+     *
+     * @param  array<string, mixed>  $pal
      * @param  list<float|null>  $inArr
      * @param  list<float|null>  $outArr
      * @param  callable(int): int  $xFor
@@ -355,125 +455,204 @@ final class GdPngRenderer
         array $outArr,
         callable $xFor,
         callable $yFor,
+        int $padL,
+        int $padR,
+        int $padT,
+        int $padB,
+        bool $isLight,
+        string $graphStyle,
+        string $curveMode,
+        string $lineWidth,
     ): void {
         $yZero = $yFor(0.0);
+        $smooth = $curveMode !== 'linear';
+        $mirrored = $graphStyle === 'mirrored';
+        $fillIn = in_array($graphStyle, ['gradient', 'in-fill-out-line', 'mirrored'], true);
+        $fillOut = in_array($graphStyle, ['gradient', 'mirrored'], true);
+        $thickness = GraphPalette::gdLineThickness($lineWidth);
 
         /**
-         * Flush one contiguous run (zero vertical seam lines between points) into two
-         * non-overlapping polygons: lower [0..min] and upper [min..max].
-         *
-         * @param  list<array{x: int, in: float, out: float}>  $pts
+         * @param  list<array{0: float, 1: float}>  $pts
+         * @return list<array{0: int, 1: int}>
          */
-        $flushRun = static function (array $pts, bool $inOnTop) use ($img, $pal, $yFor, $yZero): void {
+        $sampleCurve = static function (array $pts) use ($smooth): array {
             $n = count($pts);
             if ($n < 2) {
+                return [];
+            }
+            if (! $smooth || $n < 3) {
+                $linear = [];
+                foreach ($pts as [$px, $py]) {
+                    $linear[] = [(int) round($px), (int) round($py)];
+                }
+
+                return $linear;
+            }
+            $out = [[(int) round($pts[0][0]), (int) round($pts[0][1])]];
+            $steps = 4;
+            for ($i = 0; $i < $n - 1; $i++) {
+                $p0 = $pts[max(0, $i - 1)];
+                $p1 = $pts[$i];
+                $p2 = $pts[$i + 1];
+                $p3 = $pts[min($n - 1, $i + 2)];
+
+                $tension = 0.22;
+                $cp1x = $p1[0] + (($p2[0] - $p0[0]) * $tension);
+                $cp1y = $p1[1] + (($p2[1] - $p0[1]) * $tension);
+                $cp2x = $p2[0] - (($p3[0] - $p1[0]) * $tension);
+                $cp2y = $p2[1] - (($p3[1] - $p1[1]) * $tension);
+
+                $minY = min($p1[1], $p2[1]);
+                $maxY = max($p1[1], $p2[1]);
+                $cp1y = max($minY, min($maxY, $cp1y));
+                $cp2y = max($minY, min($maxY, $cp2y));
+
+                for ($s = 1; $s <= $steps; $s++) {
+                    $t = $s / $steps;
+                    $mt = 1.0 - $t;
+                    $bx = ($mt * $mt * $mt * $p1[0])
+                        + (3.0 * $mt * $mt * $t * $cp1x)
+                        + (3.0 * $mt * $t * $t * $cp2x)
+                        + ($t * $t * $t * $p2[0]);
+                    $by = ($mt * $mt * $mt * $p1[1])
+                        + (3.0 * $mt * $mt * $t * $cp1y)
+                        + (3.0 * $mt * $t * $t * $cp2y)
+                        + ($t * $t * $t * $p2[1]);
+                    $out[] = [(int) round($bx), (int) round($by)];
+                }
+            }
+
+            return $out;
+        };
+
+        /**
+         * @param  list<float|null>  $arr
+         * @param  array{0: int, 1: int, 2: int}  $rgb
+         */
+        $renderSeries = function (
+            array $arr,
+            array $rgb,
+            int $lineColor,
+            bool $withFill,
+            bool $downward,
+            float $topOpacity,
+            float $botOpacity,
+            int $strokeThickness,
+        ) use (
+            $img,
+            $count,
+            $xFor,
+            $yFor,
+            $yZero,
+            $padL,
+            $padR,
+            $padT,
+            $padB,
+            $sampleCurve,
+        ): void {
+            /** @var list<list<array{0: float, 1: float}>> $segments */
+            $segments = [];
+            /** @var list<array{0: float, 1: float}> $cur */
+            $cur = [];
+            for ($i = 0; $i < $count; $i++) {
+                $raw = $arr[$i] ?? null;
+                if (is_numeric($raw)) {
+                    $val = max(0.0, (float) $raw);
+                    $cur[] = [(float) $xFor($i), (float) $yFor($downward ? -$val : $val)];
+                } elseif ($cur !== []) {
+                    if (count($cur) >= 2) {
+                        $segments[] = $cur;
+                    }
+                    $cur = [];
+                }
+            }
+            if (count($cur) >= 2) {
+                $segments[] = $cur;
+            }
+
+            if ($segments === []) {
                 return;
             }
 
-            $lowerPoly = [$pts[0]['x'], $yZero];
-            $hasLower = false;
-            foreach ($pts as $pt) {
-                $lv = $inOnTop ? $pt['out'] : $pt['in'];
-                if ($lv > 0.0) {
-                    $hasLower = true;
+            $strips = 20;
+            $imgW = imagesx($img);
+            $imgH = imagesy($img);
+
+            if ($withFill) {
+                foreach ($segments as $rawSeg) {
+                    $pts = $sampleCurve($rawSeg);
+                    $sn = count($pts);
+                    if ($sn < 2) {
+                        continue;
+                    }
+
+                    $extremeY = $yZero;
+                    $poly = [$pts[0][0], $yZero];
+                    foreach ($pts as [$sx, $sy]) {
+                        if ($downward ? ($sy > $extremeY) : ($sy < $extremeY)) {
+                            $extremeY = $sy;
+                        }
+                        $poly[] = $sx;
+                        $poly[] = $sy;
+                    }
+                    $poly[] = $pts[$sn - 1][0];
+                    $poly[] = $yZero;
+
+                    $startY = $downward ? $yZero : max($padT, $extremeY);
+                    $endY = $downward ? min($padB, $extremeY) : $yZero;
+                    $spanY = max(1, $endY - $startY);
+                    for ($k = 0; $k < $strips; $k++) {
+                        $sy1 = $startY + (int) floor(($spanY * $k) / $strips);
+                        $sy2 = $k === $strips - 1
+                            ? $endY
+                            : $startY + (int) floor(($spanY * ($k + 1)) / $strips) - 1;
+                        if ($sy2 < $sy1) {
+                            continue;
+                        }
+                        $ratio = $k / max(1, $strips - 1);
+                        // Upward: top is strong, bottom (yZero) is soft; Downward: yZero is soft, bottom extreme is strong
+                        $op = $downward
+                            ? ($botOpacity + (($topOpacity - $botOpacity) * $ratio))
+                            : ($topOpacity + (($botOpacity - $topOpacity) * $ratio));
+                        $alpha = (int) round(127.0 * (1.0 - max(0.0, min(1.0, $op))));
+                        $fillCol = $this->allocRgba($img, $rgb[0], $rgb[1], $rgb[2], $alpha);
+                        imagesetclip($img, $padL, $sy1, $padR, $sy2);
+                        imagefilledpolygon($img, $poly, $fillCol);
+                    }
+                    imagesetclip($img, 0, 0, $imgW - 1, $imgH - 1);
                 }
-                $lowerPoly[] = $pt['x'];
-                $lowerPoly[] = $yFor($lv);
-            }
-            $lowerPoly[] = $pts[$n - 1]['x'];
-            $lowerPoly[] = $yZero;
-            if ($hasLower) {
-                imagefilledpolygon($img, $lowerPoly, $inOnTop ? $pal['outFill'] : $pal['inFill']);
             }
 
-            $upperPoly = [];
-            foreach ($pts as $pt) {
-                $upperPoly[] = $pt['x'];
-                $upperPoly[] = $yFor($inOnTop ? $pt['in'] : $pt['out']);
+            // Crisp non-neon stroke on top
+            imagesetclip($img, $padL, $padT, $padR, $padB);
+            imagesetthickness($img, $strokeThickness);
+            foreach ($segments as $rawSeg) {
+                $pts = $sampleCurve($rawSeg);
+                $sn = count($pts);
+                for ($i = 0; $i < $sn - 1; $i++) {
+                    imageline($img, $pts[$i][0], $pts[$i][1], $pts[$i + 1][0], $pts[$i + 1][1], $lineColor);
+                }
             }
-            for ($k = $n - 1; $k >= 0; $k--) {
-                $upperPoly[] = $pts[$k]['x'];
-                $upperPoly[] = $yFor($inOnTop ? $pts[$k]['out'] : $pts[$k]['in']);
-            }
-            imagefilledpolygon($img, $upperPoly, $inOnTop ? $pal['inFill'] : $pal['outFill']);
+            imagesetthickness($img, 1);
+            imagesetclip($img, 0, 0, $imgW - 1, $imgH - 1);
         };
 
-        // Pass 1: Dual-Solid Split-Band contiguous polygons (seamless alpha, smaller series in front)
-        /** @var list<array{x: int, in: float, out: float}> $runPts */
-        $runPts = [];
-        /** @var bool|null $runInOnTop */
-        $runInOnTop = null;
+        /** @var array{0: int, 1: int, 2: int} $inRgb */
+        $inRgb = $pal['inRgb'];
+        /** @var array{0: int, 1: int, 2: int} $outRgb */
+        $outRgb = $pal['outRgb'];
+        /** @var int $inLine */
+        $inLine = $pal['inLine'];
+        /** @var int $outLine */
+        $outLine = $pal['outLine'];
 
-        for ($i = 0; $i < $count - 1; $i++) {
-            $in1Raw = $inArr[$i] ?? null;
-            $in2Raw = $inArr[$i + 1] ?? null;
-            $out1Raw = $outArr[$i] ?? null;
-            $out2Raw = $outArr[$i + 1] ?? null;
+        $renderSeries($inArr, $inRgb, $inLine, $fillIn, false, $isLight ? 0.30 : 0.38, $isLight ? 0.04 : 0.05, $thickness);
+        $renderSeries($outArr, $outRgb, $outLine, $fillOut, $mirrored, $isLight ? 0.35 : 0.44, $isLight ? 0.06 : 0.08, $thickness);
 
-            $hasIn = is_numeric($in1Raw) && is_numeric($in2Raw);
-            $hasOut = is_numeric($out1Raw) && is_numeric($out2Raw);
-            if (! $hasIn && ! $hasOut) {
-                if ($runInOnTop !== null) {
-                    $flushRun($runPts, $runInOnTop);
-                    $runPts = [];
-                    $runInOnTop = null;
-                }
-
-                continue;
-            }
-
-            $x1 = $xFor($i);
-            $x2 = $xFor($i + 1);
-            $in1 = $hasIn ? max(0.0, (float) $in1Raw) : 0.0;
-            $in2 = $hasIn ? max(0.0, (float) $in2Raw) : 0.0;
-            $out1 = $hasOut ? max(0.0, (float) $out1Raw) : 0.0;
-            $out2 = $hasOut ? max(0.0, (float) $out2Raw) : 0.0;
-
-            $appendSeg = static function (int $xa, int $xb, float $ia, float $ib, float $oa, float $ob) use (&$runPts, &$runInOnTop, $flushRun): void {
-                $segInOnTop = ($ia + $ib) >= ($oa + $ob);
-                if ($runInOnTop !== null && $runInOnTop !== $segInOnTop) {
-                    $flushRun($runPts, $runInOnTop);
-                    $runPts = [];
-                }
-                $runInOnTop = $segInOnTop;
-                if ($runPts === []) {
-                    $runPts[] = ['x' => $xa, 'in' => $ia, 'out' => $oa];
-                }
-                $runPts[] = ['x' => $xb, 'in' => $ib, 'out' => $ob];
-            };
-
-            $d1 = $in1 - $out1;
-            $d2 = $in2 - $out2;
-            if ($hasIn && $hasOut && (($d1 > 0.0 && $d2 < 0.0) || ($d1 < 0.0 && $d2 > 0.0))) {
-                $t = $d1 / ($d1 - $d2);
-                $xm = (int) round($x1 + (($x2 - $x1) * $t));
-                $vm = $in1 + (($in2 - $in1) * $t);
-                $appendSeg($x1, $xm, $in1, $vm, $out1, $vm);
-                $appendSeg($xm, $x2, $vm, $in2, $vm, $out2);
-            } else {
-                $appendSeg($x1, $x2, $in1, $in2, $out1, $out2);
-            }
+        if ($mirrored) {
+            $baseCol = $this->allocRgba($img, $isLight ? 15 : 148, $isLight ? 23 : 163, $isLight ? 42 : 184, $isLight ? 92 : 82);
+            imageline($img, $padL, $yZero, $padR, $yZero, $baseCol);
         }
-        if ($runInOnTop !== null) {
-            $flushRun($runPts, $runInOnTop);
-        }
-
-        // Pass 2: Crisp 2px strokes on top
-        imagesetthickness($img, 2);
-        for ($i = 0; $i < $count - 1; $i++) {
-            $in1Raw = $inArr[$i] ?? null;
-            $in2Raw = $inArr[$i + 1] ?? null;
-            if (is_numeric($in1Raw) && is_numeric($in2Raw)) {
-                imageline($img, $xFor($i), $yFor((float) $in1Raw), $xFor($i + 1), $yFor((float) $in2Raw), $pal['inLine']);
-            }
-
-            $out1Raw = $outArr[$i] ?? null;
-            $out2Raw = $outArr[$i + 1] ?? null;
-            if (is_numeric($out1Raw) && is_numeric($out2Raw)) {
-                imageline($img, $xFor($i), $yFor((float) $out1Raw), $xFor($i + 1), $yFor((float) $out2Raw), $pal['outLine']);
-            }
-        }
-        imagesetthickness($img, 1);
     }
 
     /**
@@ -563,26 +742,51 @@ final class GdPngRenderer
     }
 
     /**
-     * @return array<string, int>
+     * @return array{
+     *     bg: int,
+     *     card: int,
+     *     border: int,
+     *     fg: int,
+     *     muted: int,
+     *     grid: int,
+     *     inLine: int,
+     *     outLine: int,
+     *     p95Line: int,
+     *     inRgb: array{0: int, 1: int, 2: int},
+     *     outRgb: array{0: int, 1: int, 2: int},
+     *     red: int,
+     *     amber: int,
+     *     gapFill: int
+     * }
      */
-    private function palette(GdImage $img, string $theme): array
-    {
+    private function palette(
+        GdImage $img,
+        string $theme,
+        string $colorPalette = GraphPalette::DEFAULT_PALETTE,
+        ?string $customInColor = null,
+        ?string $customOutColor = null,
+    ): array {
         $isLight = $theme === 'light';
+        $hex = GraphPalette::resolveHex($colorPalette, $theme, $customInColor, $customOutColor);
+        $inRgb = GraphPalette::hexToRgb($hex['in']);
+        $outRgb = GraphPalette::hexToRgb($hex['out']);
+        $p95Rgb = GraphPalette::hexToRgb($hex['p95']);
 
         return [
             'bg' => $this->allocRgba($img, $isLight ? 248 : 15, $isLight ? 250 : 22, $isLight ? 252 : 35, 0),
             'card' => $this->allocRgba($img, $isLight ? 255 : 19, $isLight ? 255 : 27, $isLight ? 255 : 43, 0),
             'border' => $this->allocRgba($img, $isLight ? 203 : 30, $isLight ? 213 : 41, $isLight ? 225 : 59, 0),
-            'fg' => $this->allocRgba($img, $isLight ? 15 : 248, $isLight ? 23 : 250, $isLight ? 42 : 252, 0),
-            'muted' => $this->allocRgba($img, $isLight ? 71 : 148, $isLight ? 85 : 163, $isLight ? 105 : 184, 0),
-            'grid' => $this->allocRgba($img, $isLight ? 15 : 148, $isLight ? 23 : 163, $isLight ? 42 : 184, $isLight ? 114 : 109),
-            'inFill' => $this->allocRgba($img, $isLight ? 22 : 34, $isLight ? 163 : 197, $isLight ? 74 : 94, $isLight ? 74 : 66),
-            'outFill' => $this->allocRgba($img, $isLight ? 37 : 56, $isLight ? 99 : 189, $isLight ? 235 : 248, $isLight ? 74 : 66),
-            'inLine' => $this->allocRgba($img, $isLight ? 21 : 34, $isLight ? 128 : 197, $isLight ? 61 : 94, 0),
-            'outLine' => $this->allocRgba($img, $isLight ? 37 : 56, $isLight ? 99 : 189, $isLight ? 235 : 248, 0),
-            'red' => $this->allocRgba($img, 239, 68, 68, 0),
-            'amber' => $this->allocRgba($img, 245, 158, 11, 0),
-            'gapFill' => $this->allocRgba($img, 245, 158, 11, 110),
+            'fg' => $this->allocRgba($img, $isLight ? 15 : 234, $isLight ? 23 : 240, $isLight ? 42 : 248, 0),
+            'muted' => $this->allocRgba($img, $isLight ? 71 : 139, $isLight ? 85 : 155, $isLight ? 105 : 180, 0),
+            'grid' => $this->allocRgba($img, $isLight ? 15 : 148, $isLight ? 23 : 163, $isLight ? 42 : 184, $isLight ? 116 : 112),
+            'inLine' => $this->allocRgba($img, $inRgb[0], $inRgb[1], $inRgb[2], 0),
+            'outLine' => $this->allocRgba($img, $outRgb[0], $outRgb[1], $outRgb[2], 0),
+            'p95Line' => $this->allocRgba($img, $p95Rgb[0], $p95Rgb[1], $p95Rgb[2], 32),
+            'inRgb' => $inRgb,
+            'outRgb' => $outRgb,
+            'red' => $this->allocRgba($img, 204, 112, 112, 0),
+            'amber' => $this->allocRgba($img, 212, 155, 84, 0),
+            'gapFill' => $this->allocRgba($img, 212, 155, 84, 110),
         ];
     }
 

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { GRAPH_LINE_WIDTHS, GRAPH_PALETTES, GRAPH_STYLES, resolveGraphPalette } from '@/shared/format';
+import type { GraphCurveMode, GraphLineWidth, GraphPaletteId, GraphStyle, ThemeMode } from '@/shared/types';
 import {
     GRID_PRESETS,
     ROTATE_OPTIONS,
@@ -13,6 +15,7 @@ import {
 const props = defineProps<{
     open: boolean;
     prefs: TvDisplayPrefs;
+    theme: ThemeMode;
     shareUrl: string;
     hasMultipleDashboards: boolean;
     resolvedLabel: string;
@@ -25,6 +28,15 @@ const emit = defineEmits<{
 }>();
 
 const copied = ref(false);
+
+const activeColors = computed(() =>
+    resolveGraphPalette(
+        props.prefs.colorPalette,
+        props.theme === 'light',
+        props.prefs.customInColor,
+        props.prefs.customOutColor,
+    ),
+);
 
 const activePresetKey = computed(() => {
     if (props.prefs.gridZoom > 0) return '';
@@ -66,6 +78,38 @@ function setScope(scope: TvRotateScope): void {
 
 function onHeightInput(raw: string): void {
     patch({ chartHeight: clampChartHeight(raw) });
+}
+
+function setPalette(id: GraphPaletteId): void {
+    if (id === 'custom') {
+        patch({
+            colorPalette: 'custom',
+            customInColor: props.prefs.customInColor ?? activeColors.value.inStroke,
+            customOutColor: props.prefs.customOutColor ?? activeColors.value.outStroke,
+        });
+        return;
+    }
+    patch({ colorPalette: id });
+}
+
+function setCustomColor(kind: 'in' | 'out', hex: string): void {
+    patch({
+        colorPalette: 'custom',
+        customInColor: kind === 'in' ? hex : (props.prefs.customInColor ?? activeColors.value.inStroke),
+        customOutColor: kind === 'out' ? hex : (props.prefs.customOutColor ?? activeColors.value.outStroke),
+    });
+}
+
+function setGraphStyle(graphStyle: GraphStyle): void {
+    patch({ graphStyle });
+}
+
+function setCurveMode(curveMode: GraphCurveMode): void {
+    patch({ curveMode });
+}
+
+function setLineWidth(lineWidth: GraphLineWidth): void {
+    patch({ lineWidth });
 }
 
 async function copyShareUrl(): Promise<void> {
@@ -226,6 +270,135 @@ async function copyShareUrl(): Promise<void> {
                         >
                             All Dashboards
                         </button>
+                    </div>
+                </div>
+
+                <!-- Graph Color Palette & Curve Style -->
+                <div class="space-y-2.5 border-t border-[var(--lg-border)] pt-4">
+                    <span class="block font-semibold uppercase tracking-wider text-[var(--lg-muted)]">Graph Color Palette</span>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button
+                            v-for="pal in GRAPH_PALETTES"
+                            :key="pal.id"
+                            type="button"
+                            class="flex items-center gap-2 rounded border px-2.5 py-1.5 text-left text-xs transition-colors"
+                            :class="prefs.colorPalette === pal.id
+                                ? 'border-[var(--lg-primary)] bg-[var(--lg-accent)] font-semibold text-[var(--lg-fg)]'
+                                : 'border-[var(--lg-border)] bg-[var(--lg-bg)] text-[var(--lg-muted)] hover:text-[var(--lg-fg)]'"
+                            @click="setPalette(pal.id)"
+                        >
+                            <span class="inline-flex shrink-0 items-center -space-x-1">
+                                <span
+                                    class="h-3 w-3 rounded-full border border-black/20"
+                                    :style="{ backgroundColor: theme === 'light' ? pal.light.inStroke : pal.dark.inStroke }"
+                                ></span>
+                                <span
+                                    class="h-3 w-3 rounded-full border border-black/20"
+                                    :style="{ backgroundColor: theme === 'light' ? pal.light.outStroke : pal.dark.outStroke }"
+                                ></span>
+                            </span>
+                            <span class="truncate">{{ pal.label }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="flex items-center gap-2 rounded border px-2.5 py-1.5 text-left text-xs transition-colors"
+                            :class="prefs.colorPalette === 'custom'
+                                ? 'border-[var(--lg-primary)] bg-[var(--lg-accent)] font-semibold text-[var(--lg-fg)]'
+                                : 'border-[var(--lg-border)] bg-[var(--lg-bg)] text-[var(--lg-muted)] hover:text-[var(--lg-fg)]'"
+                            @click="setPalette('custom')"
+                        >
+                            <span class="inline-flex shrink-0 items-center -space-x-1">
+                                <span
+                                    class="h-3 w-3 rounded-full border border-black/20"
+                                    :style="{ backgroundColor: prefs.customInColor ?? activeColors.inStroke }"
+                                ></span>
+                                <span
+                                    class="h-3 w-3 rounded-full border border-black/20"
+                                    :style="{ backgroundColor: prefs.customOutColor ?? activeColors.outStroke }"
+                                ></span>
+                            </span>
+                            <span>Custom…</span>
+                        </button>
+                    </div>
+
+                    <div v-if="prefs.colorPalette === 'custom'" class="grid grid-cols-2 gap-2 pt-1">
+                        <label class="flex items-center justify-between gap-2 rounded border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2.5 py-1.5">
+                            <span class="text-[var(--lg-muted)]">IN</span>
+                            <input
+                                type="color"
+                                :value="prefs.customInColor ?? activeColors.inStroke"
+                                class="h-5 w-8 cursor-pointer rounded border-0 bg-transparent p-0"
+                                @input="setCustomColor('in', ($event.target as HTMLInputElement).value)"
+                            />
+                        </label>
+                        <label class="flex items-center justify-between gap-2 rounded border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2.5 py-1.5">
+                            <span class="text-[var(--lg-muted)]">OUT</span>
+                            <input
+                                type="color"
+                                :value="prefs.customOutColor ?? activeColors.outStroke"
+                                class="h-5 w-8 cursor-pointer rounded border-0 bg-transparent p-0"
+                                @input="setCustomColor('out', ($event.target as HTMLInputElement).value)"
+                            />
+                        </label>
+                    </div>
+
+                    <div class="space-y-2 pt-2 border-t border-[var(--lg-border)]">
+                        <span class="block font-semibold uppercase tracking-wider text-[var(--lg-muted)]">Graph Style</span>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button
+                                v-for="st in GRAPH_STYLES"
+                                :key="st.id"
+                                type="button"
+                                class="rounded border px-2.5 py-1.5 text-left text-xs transition-colors"
+                                :class="prefs.graphStyle === st.id
+                                    ? 'border-[var(--lg-primary)] bg-[var(--lg-accent)] font-semibold text-[var(--lg-fg)]'
+                                    : 'border-[var(--lg-border)] bg-[var(--lg-bg)] text-[var(--lg-muted)] hover:text-[var(--lg-fg)]'"
+                                @click="setGraphStyle(st.id)"
+                            >
+                                {{ st.label }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                            type="button"
+                            class="rounded border px-2.5 py-1.5 text-xs font-medium transition-colors"
+                            :class="prefs.curveMode === 'smooth'
+                                ? 'border-[var(--lg-primary)] bg-[var(--lg-accent)] font-semibold text-[var(--lg-fg)]'
+                                : 'border-[var(--lg-border)] bg-[var(--lg-bg)] text-[var(--lg-muted)]'"
+                            @click="setCurveMode('smooth')"
+                        >
+                            Smooth Curve
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded border px-2.5 py-1.5 text-xs font-medium transition-colors"
+                            :class="prefs.curveMode === 'linear'
+                                ? 'border-[var(--lg-primary)] bg-[var(--lg-accent)] font-semibold text-[var(--lg-fg)]'
+                                : 'border-[var(--lg-border)] bg-[var(--lg-bg)] text-[var(--lg-muted)]'"
+                            @click="setCurveMode('linear')"
+                        >
+                            Linear Curve
+                        </button>
+                    </div>
+
+                    <div class="space-y-1.5 pt-1">
+                        <span class="block font-semibold uppercase tracking-wider text-[var(--lg-muted)]">Line Width</span>
+                        <div class="grid grid-cols-3 gap-1.5">
+                            <button
+                                v-for="lw in GRAPH_LINE_WIDTHS"
+                                :key="lw.id"
+                                type="button"
+                                class="rounded border px-2 py-1.5 text-xs font-medium transition-colors"
+                                :class="prefs.lineWidth === lw.id
+                                    ? 'border-[var(--lg-primary)] bg-[var(--lg-accent)] font-semibold text-[var(--lg-fg)]'
+                                    : 'border-[var(--lg-border)] bg-[var(--lg-bg)] text-[var(--lg-muted)] hover:text-[var(--lg-fg)]'"
+                                @click="setLineWidth(lw.id)"
+                            >
+                                {{ lw.label }}
+                            </button>
+                        </div>
                     </div>
                 </div>
 

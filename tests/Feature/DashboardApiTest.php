@@ -18,6 +18,10 @@ final class DashboardApiTest extends TestCase
             'layoutCols' => 3,
             'defaultTimeframe' => '3h',
             'refreshSeconds' => 60,
+            'colorPalette' => 'eucalyptus-sand',
+            'graphStyle' => 'in-fill-out-line',
+            'curveMode' => 'linear',
+            'lineWidth' => 'bold',
             'carouselEnabled' => false,
             'panels' => [
                 [
@@ -33,6 +37,10 @@ final class DashboardApiTest extends TestCase
         $create->assertCreated()
             ->assertJsonPath('dashboard.slug', 'upstream-iix')
             ->assertJsonPath('dashboard.defaultTimeframe', '3h')
+            ->assertJsonPath('dashboard.colorPalette', 'eucalyptus-sand')
+            ->assertJsonPath('dashboard.graphStyle', 'in-fill-out-line')
+            ->assertJsonPath('dashboard.curveMode', 'linear')
+            ->assertJsonPath('dashboard.lineWidth', 'bold')
             ->assertJsonPath('dashboard.panels.0.capacity.inBps', 10_000_000_000)
             ->assertJsonPath('dashboard.panels.0.capacity.outBps', 10_000_000_000);
 
@@ -41,6 +49,9 @@ final class DashboardApiTest extends TestCase
             'slug' => 'upstream-iix-core',
             'layoutCols' => 3,
             'defaultTimeframe' => '3h',
+            'graphStyle' => 'mirrored',
+            'curveMode' => 'smooth',
+            'lineWidth' => 'thin',
             'panels' => [
                 [
                     'title' => 'Total Upstream',
@@ -58,7 +69,10 @@ final class DashboardApiTest extends TestCase
             ->assertJsonPath('dashboard.panels.0.type', 'aggregate');
 
         $dup = $this->actingAs($admin)->postJson('/grapher/api/dashboards/upstream-iix-core/duplicate');
-        $dup->assertCreated()->assertJsonPath('dashboard.slug', 'upstream-iix-core-copy');
+        $dup->assertCreated()
+            ->assertJsonPath('dashboard.slug', 'upstream-iix-core-copy')
+            ->assertJsonPath('dashboard.graphStyle', 'mirrored')
+            ->assertJsonPath('dashboard.lineWidth', 'thin');
 
         $export = $this->actingAs($admin)->getJson('/grapher/api/dashboards/upstream-iix-core/export');
         $export->assertOk()->assertJsonPath('plugin', 'badrush/librenms-grapher');

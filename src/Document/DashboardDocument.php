@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BadRush\Grapher\Document;
 
+use BadRush\Grapher\Support\GraphPalette;
+
 final readonly class DashboardDocument
 {
     /** @var list<string> */
@@ -24,6 +26,12 @@ final readonly class DashboardDocument
         public int $carouselIntervalSeconds = 60,
         public array $scales = [],
         public array $panels = [],
+        public string $colorPalette = GraphPalette::DEFAULT_PALETTE,
+        public ?string $customInColor = null,
+        public ?string $customOutColor = null,
+        public string $graphStyle = GraphPalette::DEFAULT_STYLE,
+        public string $curveMode = GraphPalette::DEFAULT_CURVE,
+        public string $lineWidth = GraphPalette::DEFAULT_LINE_WIDTH,
     ) {}
 
     /**
@@ -94,6 +102,13 @@ final readonly class DashboardDocument
             }
         }
 
+        $colorPalette = GraphPalette::normalizePalette(is_string($data['colorPalette'] ?? null) ? $data['colorPalette'] : null);
+        $customInColor = GraphPalette::sanitizeHex(is_string($data['customInColor'] ?? null) ? $data['customInColor'] : null);
+        $customOutColor = GraphPalette::sanitizeHex(is_string($data['customOutColor'] ?? null) ? $data['customOutColor'] : null);
+        $graphStyle = GraphPalette::normalizeStyle(is_string($data['graphStyle'] ?? null) ? $data['graphStyle'] : null);
+        $curveMode = GraphPalette::normalizeCurve(is_string($data['curveMode'] ?? null) ? $data['curveMode'] : null);
+        $lineWidth = GraphPalette::normalizeLineWidth(is_string($data['lineWidth'] ?? null) ? $data['lineWidth'] : null);
+
         return new self(
             slug: $slug,
             title: $title,
@@ -105,6 +120,12 @@ final readonly class DashboardDocument
             carouselIntervalSeconds: $carouselIntervalSeconds,
             scales: $scales,
             panels: $panels,
+            colorPalette: $colorPalette,
+            customInColor: $customInColor,
+            customOutColor: $customOutColor,
+            graphStyle: $graphStyle,
+            curveMode: $curveMode,
+            lineWidth: $lineWidth,
         );
     }
 
@@ -121,6 +142,12 @@ final readonly class DashboardDocument
             'defaultTimeframe' => $this->defaultTimeframe,
             'refreshSeconds' => $this->refreshSeconds,
             'theme' => $this->theme,
+            'colorPalette' => $this->colorPalette,
+            'customInColor' => $this->customInColor,
+            'customOutColor' => $this->customOutColor,
+            'graphStyle' => $this->graphStyle,
+            'curveMode' => $this->curveMode,
+            'lineWidth' => $this->lineWidth,
             'carouselEnabled' => $this->carouselEnabled,
             'carouselIntervalSeconds' => $this->carouselIntervalSeconds,
             'scales' => array_map(static fn (ScaleDef $s): array => $s->toArray(), $this->scales),

@@ -7,10 +7,12 @@ namespace BadRush\Grapher\Models;
 use BadRush\Grapher\Document\DashboardDocument;
 use BadRush\Grapher\Document\PanelDef;
 use BadRush\Grapher\Document\ScaleDef;
+use BadRush\Grapher\Support\GraphPalette;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * @property int $id
@@ -20,6 +22,12 @@ use Illuminate\Support\Carbon;
  * @property string $default_timeframe
  * @property int $refresh_seconds
  * @property string $theme
+ * @property string|null $color_palette
+ * @property string|null $custom_in_color
+ * @property string|null $custom_out_color
+ * @property string|null $graph_style
+ * @property string|null $curve_mode
+ * @property string|null $line_width
  * @property bool $carousel_enabled
  * @property int $carousel_interval_seconds
  * @property bool $tv_token_enabled
@@ -41,6 +49,12 @@ class GrapherDashboard extends Model
         'default_timeframe',
         'refresh_seconds',
         'theme',
+        'color_palette',
+        'custom_in_color',
+        'custom_out_color',
+        'graph_style',
+        'curve_mode',
+        'line_width',
         'carousel_enabled',
         'carousel_interval_seconds',
         'tv_token_enabled',
@@ -100,6 +114,13 @@ class GrapherDashboard extends Model
             $panels[] = $panel->toPanelDef();
         }
 
+        $rawPalette = $this->getAttribute('color_palette');
+        $rawCustomIn = $this->getAttribute('custom_in_color');
+        $rawCustomOut = $this->getAttribute('custom_out_color');
+        $rawStyle = $this->getAttribute('graph_style');
+        $rawCurve = $this->getAttribute('curve_mode');
+        $rawWidth = $this->getAttribute('line_width');
+
         return new DashboardDocument(
             slug: $this->slug,
             title: $this->title,
@@ -113,12 +134,18 @@ class GrapherDashboard extends Model
             carouselIntervalSeconds: max(15, min(3600, (int) $this->carousel_interval_seconds)),
             scales: $scales,
             panels: $panels,
+            colorPalette: GraphPalette::normalizePalette(is_string($rawPalette) ? $rawPalette : null),
+            customInColor: GraphPalette::sanitizeHex(is_string($rawCustomIn) ? $rawCustomIn : null),
+            customOutColor: GraphPalette::sanitizeHex(is_string($rawCustomOut) ? $rawCustomOut : null),
+            graphStyle: GraphPalette::normalizeStyle(is_string($rawStyle) ? $rawStyle : null),
+            curveMode: GraphPalette::normalizeCurve(is_string($rawCurve) ? $rawCurve : null),
+            lineWidth: GraphPalette::normalizeLineWidth(is_string($rawWidth) ? $rawWidth : null),
         );
     }
 
     public function syncFromDocument(DashboardDocument $doc): void
     {
-        $this->fill([
+        $attrs = [
             'slug' => $doc->slug !== '' ? $doc->slug : $this->slug,
             'title' => $doc->title,
             'layout_cols' => $doc->layoutCols,
@@ -128,7 +155,20 @@ class GrapherDashboard extends Model
             'carousel_enabled' => $doc->carouselEnabled,
             'carousel_interval_seconds' => $doc->carouselIntervalSeconds,
             'scales_json' => array_map(static fn (ScaleDef $s): array => $s->toArray(), $doc->scales),
-        ]);
+        ];
+
+        if (Schema::hasColumn($this->getTable(), 'color_palette')) {
+            $attrs['color_palette'] = $doc->colorPalette;
+            $attrs['custom_in_color'] = $doc->customInColor;
+            $attrs['custom_out_color'] = $doc->customOutColor;
+        }
+        if (Schema::hasColumn($this->getTable(), 'graph_style')) {
+            $attrs['graph_style'] = $doc->graphStyle;
+            $attrs['curve_mode'] = $doc->curveMode;
+            $attrs['line_width'] = $doc->lineWidth;
+        }
+
+        $this->fill($attrs);
         $this->save();
 
         $this->panels()->delete();

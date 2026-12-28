@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import type { BuilderBootstrap, DashboardDef, PanelDef } from '@/shared/types';
+import {
+    DEFAULT_CURVE_MODE,
+    DEFAULT_GRAPH_PALETTE,
+    DEFAULT_GRAPH_STYLE,
+    DEFAULT_LINE_WIDTH,
+    GRAPH_LINE_WIDTHS,
+    GRAPH_PALETTES,
+    GRAPH_STYLES,
+    resolveGraphPalette,
+} from '@/shared/format';
+import type { BuilderBootstrap, DashboardDef, GraphPaletteId, PanelDef } from '@/shared/types';
 import PanelInspector from '@/builder/components/PanelInspector.vue';
 
 interface PlaylistTokenItem {
@@ -34,6 +44,12 @@ function createBlankDashboard(): DashboardDef {
         defaultTimeframe: '3h',
         refreshSeconds: 60,
         theme: 'dark',
+        colorPalette: DEFAULT_GRAPH_PALETTE,
+        customInColor: null,
+        customOutColor: null,
+        graphStyle: DEFAULT_GRAPH_STYLE,
+        curveMode: DEFAULT_CURVE_MODE,
+        lineWidth: DEFAULT_LINE_WIDTH,
         carouselEnabled: false,
         carouselIntervalSeconds: 60,
         tvTokenEnabled: false,
@@ -77,6 +93,22 @@ const jsonModal = ref<{ mode: 'export' | 'import'; text: string } | null>(null);
 
 const activeDashboard = computed(() => dashboards.value[activeIndex.value] ?? dashboards.value[0]!);
 const selectedPanel = computed(() => activeDashboard.value.panels[selectedPanelIdx.value] ?? null);
+const activePaletteColors = computed(() =>
+    resolveGraphPalette(
+        activeDashboard.value.colorPalette,
+        activeDashboard.value.theme === 'light',
+        activeDashboard.value.customInColor,
+        activeDashboard.value.customOutColor,
+    ),
+);
+
+function selectBuilderPalette(id: GraphPaletteId): void {
+    activeDashboard.value.colorPalette = id;
+    if (id === 'custom') {
+        activeDashboard.value.customInColor ??= activePaletteColors.value.inStroke;
+        activeDashboard.value.customOutColor ??= activePaletteColors.value.outStroke;
+    }
+}
 
 function csrfToken(): string {
     return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
@@ -516,6 +548,116 @@ onMounted(() => {
                                     <option value="light">Light LibreNMS</option>
                                 </select>
                             </label>
+                        </div>
+
+                        <div class="pt-2 border-t border-[var(--lg-border)] space-y-2">
+                            <span class="text-[var(--lg-muted)] block">Graph Color Palette</span>
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <button
+                                    v-for="pal in GRAPH_PALETTES"
+                                    :key="pal.id"
+                                    type="button"
+                                    class="flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-xs transition-colors"
+                                    :class="(activeDashboard.colorPalette ?? DEFAULT_GRAPH_PALETTE) === pal.id
+                                        ? 'border-[var(--lg-primary)] bg-[var(--lg-accent)] font-semibold'
+                                        : 'border-[var(--lg-border)] bg-[var(--lg-bg)] text-[var(--lg-muted)] hover:text-[var(--lg-fg)]'"
+                                    @click="selectBuilderPalette(pal.id)"
+                                >
+                                    <span class="inline-flex shrink-0 items-center -space-x-1">
+                                        <span
+                                            class="h-2.5 w-2.5 rounded-full border border-black/20"
+                                            :style="{ backgroundColor: activeDashboard.theme === 'light' ? pal.light.inStroke : pal.dark.inStroke }"
+                                        ></span>
+                                        <span
+                                            class="h-2.5 w-2.5 rounded-full border border-black/20"
+                                            :style="{ backgroundColor: activeDashboard.theme === 'light' ? pal.light.outStroke : pal.dark.outStroke }"
+                                        ></span>
+                                    </span>
+                                    <span class="truncate">{{ pal.label }}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    class="flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-xs transition-colors"
+                                    :class="activeDashboard.colorPalette === 'custom'
+                                        ? 'border-[var(--lg-primary)] bg-[var(--lg-accent)] font-semibold'
+                                        : 'border-[var(--lg-border)] bg-[var(--lg-bg)] text-[var(--lg-muted)] hover:text-[var(--lg-fg)]'"
+                                    @click="selectBuilderPalette('custom')"
+                                >
+                                    <span class="inline-flex shrink-0 items-center -space-x-1">
+                                        <span
+                                            class="h-2.5 w-2.5 rounded-full border border-black/20"
+                                            :style="{ backgroundColor: activeDashboard.customInColor ?? activePaletteColors.inStroke }"
+                                        ></span>
+                                        <span
+                                            class="h-2.5 w-2.5 rounded-full border border-black/20"
+                                            :style="{ backgroundColor: activeDashboard.customOutColor ?? activePaletteColors.outStroke }"
+                                        ></span>
+                                    </span>
+                                    <span>Custom…</span>
+                                </button>
+                            </div>
+                            <div v-if="activeDashboard.colorPalette === 'custom'" class="grid grid-cols-2 gap-2 pt-0.5">
+                                <label class="flex items-center justify-between gap-1.5 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1">
+                                    <span class="text-[var(--lg-muted)]">IN</span>
+                                    <input
+                                        type="color"
+                                        :value="activeDashboard.customInColor ?? activePaletteColors.inStroke"
+                                        class="h-5 w-7 cursor-pointer border-0 bg-transparent p-0"
+                                        @input="activeDashboard.customInColor = ($event.target as HTMLInputElement).value"
+                                    />
+                                </label>
+                                <label class="flex items-center justify-between gap-1.5 rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1">
+                                    <span class="text-[var(--lg-muted)]">OUT</span>
+                                    <input
+                                        type="color"
+                                        :value="activeDashboard.customOutColor ?? activePaletteColors.outStroke"
+                                        class="h-5 w-7 cursor-pointer border-0 bg-transparent p-0"
+                                        @input="activeDashboard.customOutColor = ($event.target as HTMLInputElement).value"
+                                    />
+                                </label>
+                            </div>
+
+                            <div class="pt-1.5 space-y-1.5">
+                                <span class="text-[var(--lg-muted)] block">Graph Style</span>
+                                <div class="grid grid-cols-2 gap-1.5">
+                                    <button
+                                        v-for="st in GRAPH_STYLES"
+                                        :key="st.id"
+                                        type="button"
+                                        class="rounded-md border px-2 py-1.5 text-left text-xs transition-colors"
+                                        :class="(activeDashboard.graphStyle ?? DEFAULT_GRAPH_STYLE) === st.id
+                                            ? 'border-[var(--lg-primary)] bg-[var(--lg-accent)] font-semibold'
+                                            : 'border-[var(--lg-border)] bg-[var(--lg-bg)] text-[var(--lg-muted)] hover:text-[var(--lg-fg)]'"
+                                        @click="activeDashboard.graphStyle = st.id"
+                                    >
+                                        {{ st.label }}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2 pt-0.5">
+                                <label class="space-y-1">
+                                    <span class="text-[var(--lg-muted)] block">Curve</span>
+                                    <select
+                                        :value="activeDashboard.curveMode ?? DEFAULT_CURVE_MODE"
+                                        class="w-full rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1.5 text-xs"
+                                        @change="activeDashboard.curveMode = ($event.target as HTMLSelectElement).value as 'smooth' | 'linear'"
+                                    >
+                                        <option value="smooth">Smooth</option>
+                                        <option value="linear">Linear</option>
+                                    </select>
+                                </label>
+                                <label class="space-y-1">
+                                    <span class="text-[var(--lg-muted)] block">Line Width</span>
+                                    <select
+                                        :value="activeDashboard.lineWidth ?? DEFAULT_LINE_WIDTH"
+                                        class="w-full rounded-md border border-[var(--lg-border)] bg-[var(--lg-bg)] px-2 py-1.5 text-xs"
+                                        @change="activeDashboard.lineWidth = ($event.target as HTMLSelectElement).value as 'thin' | 'normal' | 'bold'"
+                                    >
+                                        <option v-for="lw in GRAPH_LINE_WIDTHS" :key="lw.id" :value="lw.id">{{ lw.label }}</option>
+                                    </select>
+                                </label>
+                            </div>
                         </div>
 
                         <div class="pt-2 border-t border-[var(--lg-border)] space-y-2">

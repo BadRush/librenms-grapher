@@ -1,18 +1,51 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { dualSolidPalette, formatBps, formatCapacity, TV_TIMEFRAMES } from '@/shared/format';
-import type { PanelTelemetry, ThemeMode, TvTelemetryPayload } from '@/shared/types';
+import {
+    DEFAULT_CURVE_MODE,
+    DEFAULT_GRAPH_PALETTE,
+    DEFAULT_GRAPH_STYLE,
+    DEFAULT_LINE_WIDTH,
+    formatBps,
+    formatCapacity,
+    resolveGraphPalette,
+    TV_TIMEFRAMES,
+} from '@/shared/format';
+import type {
+    GraphCurveMode,
+    GraphLineWidth,
+    GraphPaletteId,
+    GraphStyle,
+    PanelTelemetry,
+    ThemeMode,
+    TvTelemetryPayload,
+} from '@/shared/types';
 import TimeSeriesChart from '@/tv/components/TimeSeriesChart.vue';
 import { copyOrDownloadPanelPng } from '@/tv/utils/pngExport';
 
-const props = defineProps<{
-    panel: PanelTelemetry | null;
-    initialRange: string;
-    dataUrl: string;
-    token: string | null;
-    theme: ThemeMode;
-    timezone: string;
-}>();
+const props = withDefaults(
+    defineProps<{
+        panel: PanelTelemetry | null;
+        initialRange: string;
+        dataUrl: string;
+        token: string | null;
+        theme: ThemeMode;
+        timezone: string;
+        colorPalette?: GraphPaletteId;
+        customInColor?: string | null;
+        customOutColor?: string | null;
+        graphStyle?: GraphStyle;
+        curveMode?: GraphCurveMode;
+        lineWidth?: GraphLineWidth;
+    }>(),
+    {
+        colorPalette: DEFAULT_GRAPH_PALETTE,
+        customInColor: null,
+        customOutColor: null,
+        graphStyle: DEFAULT_GRAPH_STYLE,
+        curveMode: DEFAULT_CURVE_MODE,
+        lineWidth: DEFAULT_LINE_WIDTH,
+    },
+);
 
 const emit = defineEmits<{
     close: [];
@@ -26,7 +59,14 @@ const exportStatus = ref<string | null>(null);
 const chartRef = ref<InstanceType<typeof TimeSeriesChart> | null>(null);
 let fetchController: AbortController | null = null;
 
-const pal = computed(() => dualSolidPalette(props.theme === 'light'));
+const pal = computed(() =>
+    resolveGraphPalette(
+        props.colorPalette,
+        props.theme === 'light',
+        props.customInColor,
+        props.customOutColor,
+    ),
+);
 
 const statusText = computed(() => {
     const p = activePanel.value;
@@ -97,6 +137,14 @@ async function handleExport(mode: 'copy' | 'save'): Promise<void> {
         props.theme,
         props.timezone,
         mode,
+        {
+            paletteId: props.colorPalette,
+            customInColor: props.customInColor,
+            customOutColor: props.customOutColor,
+            graphStyle: props.graphStyle,
+            curveMode: props.curveMode,
+            lineWidth: props.lineWidth,
+        },
     );
     exportStatus.value = outcome === 'copied' ? 'Copied PNG' : 'Saved PNG';
     window.setTimeout(() => {
@@ -206,6 +254,12 @@ onBeforeUnmount(() => {
                         :theme="theme"
                         :timezone="timezone"
                         :height="360"
+                        :color-palette="colorPalette"
+                        :custom-in-color="customInColor"
+                        :custom-out-color="customOutColor"
+                        :graph-style="graphStyle"
+                        :curve-mode="curveMode"
+                        :line-width="lineWidth"
                         @zoom-change="timeZoomed = $event"
                     />
                 </div>

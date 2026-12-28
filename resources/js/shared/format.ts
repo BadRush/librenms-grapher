@@ -1,3 +1,5 @@
+import type { GraphCurveMode, GraphLineWidth, GraphPaletteId, GraphStyle } from '@/shared/types';
+
 export function formatBps(bps: number | null | undefined): string {
     if (bps === null || bps === undefined || Number.isNaN(bps)) {
         return '--';
@@ -190,34 +192,351 @@ export function computeTimeSplits(
     return out;
 }
 
+export interface GraphPalettePreset {
+    id: Exclude<GraphPaletteId, 'custom'>;
+    label: string;
+    dark: { inStroke: string; outStroke: string; p95Stroke: string };
+    light: { inStroke: string; outStroke: string; p95Stroke: string };
+}
+
+export const DEFAULT_GRAPH_PALETTE: GraphPaletteId = 'sage-slate';
+export const DEFAULT_GRAPH_STYLE: GraphStyle = 'gradient';
+export const DEFAULT_CURVE_MODE: GraphCurveMode = 'smooth';
+export const DEFAULT_LINE_WIDTH: GraphLineWidth = 'normal';
+
+export const GRAPH_STYLES: ReadonlyArray<{ id: GraphStyle; label: string }> = [
+    { id: 'gradient', label: 'Smooth Gradient' },
+    { id: 'in-fill-out-line', label: 'Classic (OUT Line)' },
+    { id: 'mirrored', label: 'Mirrored (Up/Down)' },
+    { id: 'lines', label: 'Lines Only' },
+];
+
+export const GRAPH_LINE_WIDTHS: ReadonlyArray<{ id: GraphLineWidth; label: string; px: number }> = [
+    { id: 'thin', label: 'Thin', px: 1.2 },
+    { id: 'normal', label: 'Normal', px: 1.6 },
+    { id: 'bold', label: 'Bold', px: 2.2 },
+];
+
+const VALID_GRAPH_STYLES = new Set<string>(GRAPH_STYLES.map((s) => s.id));
+const VALID_LINE_WIDTHS = new Set<string>(GRAPH_LINE_WIDTHS.map((w) => w.id));
+
+export function normalizeGraphStyle(raw: string | null | undefined): GraphStyle {
+    const clean = (raw ?? '').trim().toLowerCase();
+    return VALID_GRAPH_STYLES.has(clean) ? (clean as GraphStyle) : DEFAULT_GRAPH_STYLE;
+}
+
+export function normalizeCurveMode(raw: string | null | undefined): GraphCurveMode {
+    const clean = (raw ?? '').trim().toLowerCase();
+    return clean === 'linear' ? 'linear' : DEFAULT_CURVE_MODE;
+}
+
+export function normalizeLineWidth(raw: string | null | undefined): GraphLineWidth {
+    const clean = (raw ?? '').trim().toLowerCase();
+    return VALID_LINE_WIDTHS.has(clean) ? (clean as GraphLineWidth) : DEFAULT_LINE_WIDTH;
+}
+
+export function lineWidthToPx(raw: GraphLineWidth | string | null | undefined): number {
+    const norm = normalizeLineWidth(raw);
+    return GRAPH_LINE_WIDTHS.find((w) => w.id === norm)?.px ?? 1.6;
+}
+
+export const GRAPH_PALETTES: readonly GraphPalettePreset[] = [
+    {
+        id: 'sage-slate',
+        label: 'Sage & Slate',
+        dark: { inStroke: '#4ea878', outStroke: '#5b9bd5', p95Stroke: '#cc7070' },
+        light: { inStroke: '#2f855a', outStroke: '#316ea8', p95Stroke: '#c55353' },
+    },
+    {
+        id: 'nord-matte',
+        label: 'Nord Matte',
+        dark: { inStroke: '#7eb589', outStroke: '#7aa2cc', p95Stroke: '#bf616a' },
+        light: { inStroke: '#4d875c', outStroke: '#466f9e', p95Stroke: '#b84a54' },
+    },
+    {
+        id: 'ocean-indigo',
+        label: 'Seafoam & Indigo',
+        dark: { inStroke: '#4ca6a8', outStroke: '#7d88d6', p95Stroke: '#cf7a7a' },
+        light: { inStroke: '#2c7a7b', outStroke: '#4c56a8', p95Stroke: '#c55353' },
+    },
+    {
+        id: 'eucalyptus-sand',
+        label: 'Eucalyptus & Sand',
+        dark: { inStroke: '#52a380', outStroke: '#d19a57', p95Stroke: '#c96f6f' },
+        light: { inStroke: '#2f7f5f', outStroke: '#b37429', p95Stroke: '#bf4f4f' },
+    },
+    {
+        id: 'steel-terracotta',
+        label: 'Steel & Terracotta',
+        dark: { inStroke: '#5d98cc', outStroke: '#d17b6b', p95Stroke: '#cfa15a' },
+        light: { inStroke: '#336ea1', outStroke: '#b55444', p95Stroke: '#b37e2e' },
+    },
+    {
+        id: 'olive-lavender',
+        label: 'Olive & Lavender',
+        dark: { inStroke: '#7da874', outStroke: '#9a84cc', p95Stroke: '#cc7474' },
+        light: { inStroke: '#4f7d46', outStroke: '#6d54a3', p95Stroke: '#bf4f4f' },
+    },
+    {
+        id: 'classic',
+        label: 'Classic Vivid',
+        dark: { inStroke: '#22c55e', outStroke: '#38bdf8', p95Stroke: '#e06c75' },
+        light: { inStroke: '#15803d', outStroke: '#2563eb', p95Stroke: '#dc2626' },
+    },
+] as const;
+
+export const VALID_GRAPH_PALETTES = new Set<string>([
+    ...GRAPH_PALETTES.map((p) => p.id),
+    'custom',
+]);
+
+export function normalizeGraphPalette(raw: string | null | undefined): GraphPaletteId {
+    const clean = (raw ?? '').trim().toLowerCase();
+    return VALID_GRAPH_PALETTES.has(clean) ? (clean as GraphPaletteId) : DEFAULT_GRAPH_PALETTE;
+}
+
+export function sanitizeHexColor(raw: string | null | undefined): string | null {
+    if (!raw) return null;
+    const clean = raw.trim();
+    return /^#[0-9a-fA-F]{6}$/.test(clean) ? clean.toLowerCase() : null;
+}
+
+export function hexToRgba(hex: string, alpha: number): string {
+    const clean = hex.replace('#', '');
+    if (clean.length !== 6) return `rgba(78, 168, 120, ${alpha})`;
+    const r = Number.parseInt(clean.slice(0, 2), 16);
+    const g = Number.parseInt(clean.slice(2, 4), 16);
+    const b = Number.parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export interface DualSolidPalette {
+    id: GraphPaletteId;
     inFill: string;
     outFill: string;
     inStroke: string;
     outStroke: string;
+    p95Stroke: string;
+    inTopAlpha: number;
+    inBotAlpha: number;
+    outTopAlpha: number;
+    outBotAlpha: number;
+}
+
+export function resolveGraphPalette(
+    paletteId: GraphPaletteId | string | undefined,
+    isLight: boolean,
+    customInColor?: string | null,
+    customOutColor?: string | null,
+): DualSolidPalette {
+    const id = normalizeGraphPalette(paletteId);
+    const basePreset = GRAPH_PALETTES[0]!;
+    const fallback = isLight ? basePreset.light : basePreset.dark;
+
+    let inStroke = fallback.inStroke;
+    let outStroke = fallback.outStroke;
+    let p95Stroke = fallback.p95Stroke;
+
+    if (id === 'custom') {
+        inStroke = sanitizeHexColor(customInColor) ?? fallback.inStroke;
+        outStroke = sanitizeHexColor(customOutColor) ?? fallback.outStroke;
+    } else {
+        const preset = GRAPH_PALETTES.find((p) => p.id === id) ?? basePreset;
+        const chosen = isLight ? preset.light : preset.dark;
+        inStroke = chosen.inStroke;
+        outStroke = chosen.outStroke;
+        p95Stroke = chosen.p95Stroke;
+    }
+
+    const inTopAlpha = isLight ? 0.30 : 0.38;
+    const inBotAlpha = isLight ? 0.04 : 0.05;
+    const outTopAlpha = isLight ? 0.35 : 0.44;
+    const outBotAlpha = isLight ? 0.06 : 0.08;
+
+    return {
+        id,
+        inFill: hexToRgba(inStroke, inTopAlpha),
+        outFill: hexToRgba(outStroke, outTopAlpha),
+        inStroke,
+        outStroke,
+        p95Stroke,
+        inTopAlpha,
+        inBotAlpha,
+        outTopAlpha,
+        outBotAlpha,
+    };
 }
 
 export function dualSolidPalette(isLight: boolean): DualSolidPalette {
-    return isLight
-        ? {
-              inFill: 'rgba(22, 163, 74, 0.42)',
-              outFill: 'rgba(37, 99, 235, 0.42)',
-              inStroke: '#15803d',
-              outStroke: '#2563eb',
-          }
-        : {
-              inFill: 'rgba(34, 197, 94, 0.48)',
-              outFill: 'rgba(56, 189, 248, 0.48)',
-              inStroke: '#22c55e',
-              outStroke: '#38bdf8',
-          };
+    return resolveGraphPalette(DEFAULT_GRAPH_PALETTE, isLight);
+}
+
+interface PlotPt {
+    x: number;
+    y: number;
+}
+
+function traceSmoothCurve(ctx: CanvasRenderingContext2D, pts: PlotPt[], smooth: boolean): void {
+    if (pts.length === 0) return;
+    ctx.moveTo(pts[0]!.x, pts[0]!.y);
+    if (!smooth || pts.length < 3) {
+        for (let i = 1; i < pts.length; i++) {
+            ctx.lineTo(pts[i]!.x, pts[i]!.y);
+        }
+        return;
+    }
+
+    // Monotone-clamped cubic smoothing preserves peaks/spikes without overshoot
+    const tension = 0.22;
+    for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[Math.max(0, i - 1)]!;
+        const p1 = pts[i]!;
+        const p2 = pts[i + 1]!;
+        const p3 = pts[Math.min(pts.length - 1, i + 2)]!;
+
+        const cp1x = p1.x + (p2.x - p0.x) * tension;
+        let cp1y = p1.y + (p2.y - p0.y) * tension;
+        const cp2x = p2.x - (p3.x - p1.x) * tension;
+        let cp2y = p2.y - (p3.y - p1.y) * tension;
+
+        const minY = Math.min(p1.y, p2.y);
+        const maxY = Math.max(p1.y, p2.y);
+        cp1y = Math.max(minY, Math.min(maxY, cp1y));
+        cp2y = Math.max(minY, Math.min(maxY, cp2y));
+
+        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
+    }
 }
 
 /**
- * Draw Dual-Solid split-band fills for IN and OUT series on the same positive axis:
- * the smaller series is always drawn cleanly in front (lower band [0..min]) and the
- * larger series occupies the upper band [min..max], split at exact segment crossings.
- * Used identically by uPlot Canvas (`TimeSeriesChart.vue`) and PNG export (`pngExport.ts`).
+ * Draw smooth overlapping IN & OUT curves with soft vertical gradient fades so crossing
+ * series blend naturally without vertical color walls, plus crisp non-neon strokes on top.
+ * Shared identically by uPlot Canvas (`TimeSeriesChart.vue`) and client PNG export (`pngExport.ts`).
+ */
+export function drawSmoothInOutGraph(
+    ctx: CanvasRenderingContext2D,
+    count: number,
+    inArr: Array<number | null | undefined>,
+    outArr: Array<number | null | undefined>,
+    xFor: (idx: number) => number,
+    yFor: (bps: number) => number,
+    palette: DualSolidPalette,
+    options: {
+        startIdx?: number;
+        endIdx?: number;
+        graphStyle?: GraphStyle;
+        curveMode?: GraphCurveMode;
+        lineWidth?: GraphLineWidth;
+        strokeWidth?: number;
+        pxRatio?: number;
+        plotLeft?: number;
+        plotRight?: number;
+        zeroLineColor?: string;
+    } = {},
+): void {
+    const from = Math.max(0, options.startIdx ?? 0);
+    const to = Math.min(count - 1, options.endIdx ?? count - 1);
+    if (to <= from) return;
+
+    const style = normalizeGraphStyle(options.graphStyle);
+    const smooth = normalizeCurveMode(options.curveMode) === 'smooth';
+    const mirrored = style === 'mirrored';
+    const fillIn = style === 'gradient' || style === 'in-fill-out-line' || style === 'mirrored';
+    const fillOut = style === 'gradient' || style === 'mirrored';
+    const pxRatio = options.pxRatio ?? 1;
+    const baseStrokeW = options.strokeWidth ?? lineWidthToPx(options.lineWidth) * pxRatio;
+    const outStrokeW = style === 'in-fill-out-line' ? baseStrokeW + 0.25 * pxRatio : baseStrokeW;
+    const yZero = yFor(0);
+
+    const extractSegments = (arr: Array<number | null | undefined>, downward: boolean): PlotPt[][] => {
+        const segs: PlotPt[][] = [];
+        let cur: PlotPt[] = [];
+        for (let i = from; i <= to; i++) {
+            const v = arr[i];
+            if (typeof v === 'number' && Number.isFinite(v)) {
+                const pos = Math.max(0, v);
+                cur.push({ x: xFor(i), y: yFor(downward ? -pos : pos) });
+            } else if (cur.length > 0) {
+                if (cur.length >= 2) segs.push(cur);
+                cur = [];
+            }
+        }
+        if (cur.length >= 2) segs.push(cur);
+        return segs;
+    };
+
+    const fillGradientSegments = (
+        segs: PlotPt[][],
+        hex: string,
+        topAlpha: number,
+        botAlpha: number,
+        downward: boolean,
+    ): void => {
+        for (const pts of segs) {
+            let extremeY = yZero;
+            for (const p of pts) {
+                if (downward ? p.y > extremeY : p.y < extremeY) {
+                    extremeY = p.y;
+                }
+            }
+            const grad = downward
+                ? ctx.createLinearGradient(0, yZero, 0, extremeY)
+                : ctx.createLinearGradient(0, extremeY, 0, yZero);
+            if (downward) {
+                grad.addColorStop(0, hexToRgba(hex, botAlpha));
+                grad.addColorStop(1, hexToRgba(hex, topAlpha));
+            } else {
+                grad.addColorStop(0, hexToRgba(hex, topAlpha));
+                grad.addColorStop(1, hexToRgba(hex, botAlpha));
+            }
+
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            traceSmoothCurve(ctx, pts, smooth);
+            ctx.lineTo(pts[pts.length - 1]!.x, yZero);
+            ctx.lineTo(pts[0]!.x, yZero);
+            ctx.closePath();
+            ctx.fill();
+        }
+    };
+
+    const strokeSegments = (segs: PlotPt[][], hex: string, width: number): void => {
+        ctx.strokeStyle = hex;
+        ctx.lineWidth = width;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        for (const pts of segs) {
+            ctx.beginPath();
+            traceSmoothCurve(ctx, pts, smooth);
+            ctx.stroke();
+        }
+    };
+
+    const inSegs = extractSegments(inArr, false);
+    const outSegs = extractSegments(outArr, mirrored);
+
+    if (fillIn) {
+        fillGradientSegments(inSegs, palette.inStroke, palette.inTopAlpha, palette.inBotAlpha, false);
+    }
+    if (fillOut) {
+        fillGradientSegments(outSegs, palette.outStroke, palette.outTopAlpha, palette.outBotAlpha, mirrored);
+    }
+    strokeSegments(inSegs, palette.inStroke, baseStrokeW);
+    strokeSegments(outSegs, palette.outStroke, outStrokeW);
+
+    if (mirrored && options.plotLeft !== undefined && options.plotRight !== undefined) {
+        const zY = Math.round(yZero) + 0.5;
+        ctx.strokeStyle = options.zeroLineColor ?? 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = Math.max(1, pxRatio);
+        ctx.beginPath();
+        ctx.moveTo(options.plotLeft, zY);
+        ctx.lineTo(options.plotRight, zY);
+        ctx.stroke();
+    }
+}
+
+/**
+ * Legacy helper alias retained for backward compatibility with unit tests.
  */
 export function drawDualSolidBands(
     ctx: CanvasRenderingContext2D,
@@ -230,116 +549,9 @@ export function drawDualSolidBands(
     startIdx = 0,
     endIdx = count - 1,
 ): void {
-    const from = Math.max(0, startIdx);
-    const to = Math.min(count - 1, endIdx);
-    if (to <= from) return;
-
-    const yZero = yFor(0);
-
-    interface RunPt {
-        x: number;
-        inV: number;
-        outV: number;
-    }
-
-    const flushRun = (pts: RunPt[], inOnTop: boolean): void => {
-        if (pts.length < 2) return;
-        const first = pts[0]!;
-        const last = pts[pts.length - 1]!;
-
-        // Lower band [0..min] as 1 contiguous polygon (zero vertical alpha seams)
-        const hasLower = pts.some((p) => (inOnTop ? p.outV : p.inV) > 0);
-        if (hasLower) {
-            ctx.fillStyle = inOnTop ? palette.outFill : palette.inFill;
-            ctx.beginPath();
-            ctx.moveTo(first.x, yZero);
-            for (const p of pts) {
-                ctx.lineTo(p.x, yFor(inOnTop ? p.outV : p.inV));
-            }
-            ctx.lineTo(last.x, yZero);
-            ctx.closePath();
-            ctx.fill();
-        }
-
-        // Upper band [min..max] as 1 contiguous polygon
-        ctx.fillStyle = inOnTop ? palette.inFill : palette.outFill;
-        ctx.beginPath();
-        for (let k = 0; k < pts.length; k++) {
-            const p = pts[k]!;
-            const y = yFor(inOnTop ? p.inV : p.outV);
-            if (k === 0) ctx.moveTo(p.x, y);
-            else ctx.lineTo(p.x, y);
-        }
-        for (let k = pts.length - 1; k >= 0; k--) {
-            const p = pts[k]!;
-            ctx.lineTo(p.x, yFor(inOnTop ? p.outV : p.inV));
-        }
-        ctx.closePath();
-        ctx.fill();
-    };
-
-    let runPts: RunPt[] = [];
-    let runInOnTop: boolean | null = null;
-
-    const appendSeg = (xa: number, xb: number, ia: number, ib: number, oa: number, ob: number): void => {
-        const segInOnTop = ia + ib >= oa + ob;
-        if (runInOnTop !== null && runInOnTop !== segInOnTop) {
-            flushRun(runPts, runInOnTop);
-            runPts = [];
-        }
-        runInOnTop = segInOnTop;
-        if (runPts.length === 0) {
-            runPts.push({ x: xa, inV: ia, outV: oa });
-        }
-        runPts.push({ x: xb, inV: ib, outV: ob });
-    };
-
-    for (let i = from; i < to; i++) {
-        const in1Raw = inArr[i];
-        const in2Raw = inArr[i + 1];
-        const out1Raw = outArr[i];
-        const out2Raw = outArr[i + 1];
-
-        const hasIn =
-            typeof in1Raw === 'number' &&
-            Number.isFinite(in1Raw) &&
-            typeof in2Raw === 'number' &&
-            Number.isFinite(in2Raw);
-        const hasOut =
-            typeof out1Raw === 'number' &&
-            Number.isFinite(out1Raw) &&
-            typeof out2Raw === 'number' &&
-            Number.isFinite(out2Raw);
-        if (!hasIn && !hasOut) {
-            if (runInOnTop !== null) {
-                flushRun(runPts, runInOnTop);
-                runPts = [];
-                runInOnTop = null;
-            }
-            continue;
-        }
-
-        const x1 = xFor(i);
-        const x2 = xFor(i + 1);
-        const in1 = hasIn ? Math.max(0, in1Raw) : 0;
-        const in2 = hasIn ? Math.max(0, in2Raw) : 0;
-        const out1 = hasOut ? Math.max(0, out1Raw) : 0;
-        const out2 = hasOut ? Math.max(0, out2Raw) : 0;
-
-        const d1 = in1 - out1;
-        const d2 = in2 - out2;
-        if (hasIn && hasOut && ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))) {
-            const t = d1 / (d1 - d2);
-            const xm = x1 + (x2 - x1) * t;
-            const vm = in1 + (in2 - in1) * t;
-            appendSeg(x1, xm, in1, vm, out1, vm);
-            appendSeg(xm, x2, vm, in2, vm, out2);
-        } else {
-            appendSeg(x1, x2, in1, in2, out1, out2);
-        }
-    }
-
-    if (runInOnTop !== null) {
-        flushRun(runPts, runInOnTop);
-    }
+    drawSmoothInOutGraph(ctx, count, inArr, outArr, xFor, yFor, palette, {
+        startIdx,
+        endIdx,
+        curveMode: 'smooth',
+    });
 }

@@ -1,31 +1,31 @@
 {
-  "_runtime-dom-B5e4w2_z.css": {
-    "file": "assets/runtime-dom-B5e4w2_z.css",
-    "src": "_runtime-dom-B5e4w2_z.css"
-  },
-  "_runtime-dom.esm-bundler-BmHOE5qu.js": {
-    "file": "chunks/runtime-dom.esm-bundler-BmHOE5qu.js",
-    "name": "runtime-dom.esm-bundler",
+  "_format-DXa4OiXo.js": {
+    "file": "chunks/format-DXa4OiXo.js",
+    "name": "format",
     "css": [
-      "assets/runtime-dom-B5e4w2_z.css"
+      "assets/format-DfEicAIl.css"
     ]
   },
+  "_format-DfEicAIl.css": {
+    "file": "assets/format-DfEicAIl.css",
+    "src": "_format-DfEicAIl.css"
+  },
   "resources/js/builder/main.ts": {
-    "file": "builder-54DgN1rT.js",
+    "file": "builder-dCaqazcb.js",
     "name": "builder",
     "src": "resources/js/builder/main.ts",
     "isEntry": true,
     "imports": [
-      "_runtime-dom.esm-bundler-BmHOE5qu.js"
+      "_format-DXa4OiXo.js"
     ]
   },
   "resources/js/tv/main.ts": {
-    "file": "tv-BuvKmxnp.js",
+    "file": "tv-BKfJpvjH.js",
     "name": "tv",
     "src": "resources/js/tv/main.ts",
     "isEntry": true,
     "imports": [
-      "_runtime-dom.esm-bundler-BmHOE5qu.js"
+      "_format-DXa4OiXo.js"
     ],
     "css": [
       "assets/tv-D1GxaB_c.css"

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BadRush\Grapher\Document;
 
+use BadRush\Grapher\Support\GraphPalette;
+
 final class DocumentValidator
 {
     /**
@@ -32,6 +34,39 @@ final class DocumentValidator
         $refresh = $data['refreshSeconds'] ?? 60;
         if (! is_numeric($refresh) || (int) $refresh < 15 || (int) $refresh > 3600) {
             $errors[] = 'refreshSeconds must be between 15 and 3600.';
+        }
+
+        if (isset($data['colorPalette'])) {
+            $pal = $data['colorPalette'];
+            if (! is_string($pal) || ! in_array($pal, GraphPalette::VALID_PALETTES, true)) {
+                $errors[] = 'colorPalette must be one of: '.implode(', ', GraphPalette::VALID_PALETTES).'.';
+            }
+        }
+        foreach (['customInColor', 'customOutColor'] as $hexField) {
+            if (isset($data[$hexField]) && $data[$hexField] !== '') {
+                $rawHex = $data[$hexField];
+                if (! is_string($rawHex) || GraphPalette::sanitizeHex($rawHex) === null) {
+                    $errors[] = "{$hexField} must be a valid 6-digit hex color (e.g. #4ea878).";
+                }
+            }
+        }
+        if (isset($data['graphStyle'])) {
+            $gs = $data['graphStyle'];
+            if (! is_string($gs) || ! in_array($gs, GraphPalette::VALID_STYLES, true)) {
+                $errors[] = 'graphStyle must be one of: '.implode(', ', GraphPalette::VALID_STYLES).'.';
+            }
+        }
+        if (isset($data['curveMode'])) {
+            $cm = $data['curveMode'];
+            if (! is_string($cm) || ! in_array($cm, GraphPalette::VALID_CURVES, true)) {
+                $errors[] = 'curveMode must be one of: '.implode(', ', GraphPalette::VALID_CURVES).'.';
+            }
+        }
+        if (isset($data['lineWidth'])) {
+            $lw = $data['lineWidth'];
+            if (! is_string($lw) || ! in_array($lw, GraphPalette::VALID_LINE_WIDTHS, true)) {
+                $errors[] = 'lineWidth must be one of: '.implode(', ', GraphPalette::VALID_LINE_WIDTHS).'.';
+            }
         }
 
         if (isset($data['scales'])) {

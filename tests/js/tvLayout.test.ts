@@ -90,5 +90,33 @@ describe('tvLayout utilities', () => {
         expect(share).toContain('rows=3');
         expect(share).toContain('rotate=15');
         expect(share).toContain('scope=dashboard');
+
+        const styledBootstrap = makeBootstrap({
+            graphStyle: 'in-fill-out-line',
+            curveMode: 'linear',
+            lineWidth: 'bold',
+        });
+        const inherited = defaultTvPrefs(styledBootstrap);
+        expect(inherited.graphStyle).toBe('in-fill-out-line');
+        expect(inherited.curveMode).toBe('linear');
+        expect(inherited.lineWidth).toBe('bold');
+
+        const palLoaded = loadTvPrefs(
+            'backbone',
+            bootstrap,
+            '?palette=custom&inColor=%234ca6a8&outColor=%23d19a57&style=mirrored&curve=linear&line=bold',
+        );
+        expect(palLoaded.colorPalette).toBe('custom');
+        expect(palLoaded.customInColor).toBe('#4ca6a8');
+        expect(palLoaded.customOutColor).toBe('#d19a57');
+        expect(palLoaded.graphStyle).toBe('mirrored');
+        expect(palLoaded.curveMode).toBe('linear');
+        expect(palLoaded.lineWidth).toBe('bold');
+
+        const palShare = buildTvShareUrl('backbone', palLoaded, '3h', null, 'https://nms.example.test');
+        expect(palShare).toContain('palette=custom');
+        expect(palShare).toContain('style=mirrored');
+        expect(palShare).toContain('curve=linear');
+        expect(palShare).toContain('line=bold');
     });
 });

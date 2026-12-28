@@ -1,7 +1,22 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { dualSolidPalette, formatBps, formatCapacity } from '@/shared/format';
-import type { PanelTelemetry, ThemeMode } from '@/shared/types';
+import {
+    DEFAULT_CURVE_MODE,
+    DEFAULT_GRAPH_PALETTE,
+    DEFAULT_GRAPH_STYLE,
+    DEFAULT_LINE_WIDTH,
+    formatBps,
+    formatCapacity,
+    resolveGraphPalette,
+} from '@/shared/format';
+import type {
+    GraphCurveMode,
+    GraphLineWidth,
+    GraphPaletteId,
+    GraphStyle,
+    PanelTelemetry,
+    ThemeMode,
+} from '@/shared/types';
 import TimeSeriesChart from '@/tv/components/TimeSeriesChart.vue';
 
 const props = withDefaults(
@@ -12,10 +27,22 @@ const props = withDefaults(
         timezone: string;
         chartHeight?: number;
         allowColSpan?: boolean;
+        colorPalette?: GraphPaletteId;
+        customInColor?: string | null;
+        customOutColor?: string | null;
+        graphStyle?: GraphStyle;
+        curveMode?: GraphCurveMode;
+        lineWidth?: GraphLineWidth;
     }>(),
     {
         chartHeight: 176,
         allowColSpan: false,
+        colorPalette: DEFAULT_GRAPH_PALETTE,
+        customInColor: null,
+        customOutColor: null,
+        graphStyle: DEFAULT_GRAPH_STYLE,
+        curveMode: DEFAULT_CURVE_MODE,
+        lineWidth: DEFAULT_LINE_WIDTH,
     },
 );
 
@@ -27,7 +54,14 @@ const emit = defineEmits<{
 const chartRef = ref<InstanceType<typeof TimeSeriesChart> | null>(null);
 const timeZoomed = ref(false);
 
-const pal = computed(() => dualSolidPalette(props.theme === 'light'));
+const pal = computed(() =>
+    resolveGraphPalette(
+        props.colorPalette,
+        props.theme === 'light',
+        props.customInColor,
+        props.customOutColor,
+    ),
+);
 
 const borderClass = computed(() => {
     if (props.panel.status === 'down') return 'border-red-500';
@@ -115,6 +149,12 @@ function handleResetZoom(): void {
             :theme="theme"
             :timezone="timezone"
             :height="chartHeight"
+            :color-palette="colorPalette"
+            :custom-in-color="customInColor"
+            :custom-out-color="customOutColor"
+            :graph-style="graphStyle"
+            :curve-mode="curveMode"
+            :line-width="lineWidth"
             @zoom-change="timeZoomed = $event"
         />
 

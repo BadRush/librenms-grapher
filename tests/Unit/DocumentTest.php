@@ -54,6 +54,10 @@ final class DocumentTest extends TestCase
 
         self::assertSame('3h', $doc->defaultTimeframe);
         self::assertFalse($doc->carouselEnabled);
+        self::assertSame('sage-slate', $doc->colorPalette);
+        self::assertSame('gradient', $doc->graphStyle);
+        self::assertSame('smooth', $doc->curveMode);
+        self::assertSame('normal', $doc->lineWidth);
         self::assertCount(2, $doc->scales);
         self::assertSame('Clean', $doc->scales[0]->name);
         self::assertSame('Clean', $doc->panels[0]->scaleName);
@@ -69,11 +73,26 @@ final class DocumentTest extends TestCase
             self::assertSame([], $validator->validate([
                 'title' => 'Backbone',
                 'defaultTimeframe' => $tf,
+                'colorPalette' => 'nord-matte',
+                'graphStyle' => 'in-fill-out-line',
+                'curveMode' => 'smooth',
+                'lineWidth' => 'bold',
                 'panels' => [
                     ['title' => 'Core-1', 'type' => 'single', 'portIds' => [101]],
                 ],
             ]));
         }
+
+        $badPalette = $validator->validate([
+            'title' => 'Backbone',
+            'colorPalette' => 'neon-invalid',
+            'customInColor' => 'not-a-hex',
+            'graphStyle' => 'sparkle',
+            'curveMode' => 'cubic',
+            'lineWidth' => 'huge',
+            'panels' => [['title' => 'Core-1', 'type' => 'single', 'portIds' => [101]]],
+        ]);
+        self::assertCount(5, $badPalette);
     }
 
     public function test_validator_rejects_invalid_timeframe_and_empty_ports(): void

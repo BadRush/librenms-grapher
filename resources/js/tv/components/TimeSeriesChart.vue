@@ -5,12 +5,25 @@ import 'uplot/dist/uPlot.min.css';
 import {
     computeNanGaps,
     computeTimeSplits,
-    drawDualSolidBands,
-    dualSolidPalette,
+    DEFAULT_CURVE_MODE,
+    DEFAULT_GRAPH_PALETTE,
+    DEFAULT_GRAPH_STYLE,
+    DEFAULT_LINE_WIDTH,
+    drawSmoothInOutGraph,
     formatAxisTick,
     formatBps,
+    hexToRgba,
+    lineWidthToPx,
+    resolveGraphPalette,
 } from '@/shared/format';
-import type { PanelTelemetry, ThemeMode } from '@/shared/types';
+import type {
+    GraphCurveMode,
+    GraphLineWidth,
+    GraphPaletteId,
+    GraphStyle,
+    PanelTelemetry,
+    ThemeMode,
+} from '@/shared/types';
 
 const props = withDefaults(
     defineProps<{
@@ -19,9 +32,21 @@ const props = withDefaults(
         theme: ThemeMode;
         timezone: string;
         height?: number;
+        colorPalette?: GraphPaletteId;
+        customInColor?: string | null;
+        customOutColor?: string | null;
+        graphStyle?: GraphStyle;
+        curveMode?: GraphCurveMode;
+        lineWidth?: GraphLineWidth;
     }>(),
     {
         height: 176,
+        colorPalette: DEFAULT_GRAPH_PALETTE,
+        customInColor: null,
+        customOutColor: null,
+        graphStyle: DEFAULT_GRAPH_STYLE,
+        curveMode: DEFAULT_CURVE_MODE,
+        lineWidth: DEFAULT_LINE_WIDTH,
     },
 );
 
@@ -65,7 +90,12 @@ const hoverReadout = computed(() => {
         };
     }
 
-    const pal = dualSolidPalette(props.theme === 'light');
+    const pal = resolveGraphPalette(
+        props.colorPalette,
+        props.theme === 'light',
+        props.customInColor,
+        props.customOutColor,
+    );
     const inVal = props.panel.inBps?.[idx] ?? null;
     const outVal = props.panel.outBps?.[idx] ?? null;
     const isGap = inVal === null && outVal === null;
@@ -88,11 +118,14 @@ function buildAlignedData(): uPlot.AlignedData {
         return [ts, ...props.panel.overlaySeries.map((s) => s.values)];
     }
 
-    return [
-        ts,
-        props.panel.inBps ?? ts.map(() => null),
-        props.panel.outBps ?? ts.map(() => null),
-    ];
+    const inSeries = props.panel.inBps ?? ts.map(() => null);
+    const rawOut = props.panel.outBps ?? ts.map(() => null);
+    const outSeries =
+        props.graphStyle === 'mirrored'
+            ? rawOut.map((v) => (v === null || v === undefined ? null : -Math.max(0, v)))
+            : rawOut;
+
+    return [ts, inSeries, outSeries];
 }
 
 function updateZoomFlag(u: uPlot): void {
@@ -135,9 +168,16 @@ defineExpose({ resetZoom });
 
 function buildOptions(width: number, height: number): uPlot.Options {
     const isLight = props.theme === 'light';
-    const gridColor = isLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(148, 163, 184, 0.14)';
-    const axisText = isLight ? '#475569' : '#94a3b8';
-    const pal = dualSolidPalette(isLight);
+    const gridColor = isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 184, 0.11)';
+    const axisText = isLight ? '#64748b' : '#7f90aa';
+    const pal = resolveGraphPalette(
+        props.colorPalette,
+        isLight,
+        props.customInColor,
+        props.customOutColor,
+    );
+    const mirrored = !props.panel.overlaySeries && props.graphStyle === 'mirrored';
+    const baseStroke = lineWidthToPx(props.lineWidth);
 
     const series: uPlot.Series[] = [{}];
     if (props.panel.overlaySeries) {
@@ -145,25 +185,28 @@ function buildOptions(width: number, height: number): uPlot.Options {
             series.push({
                 label: s.label,
                 stroke: s.color,
-                width: s.dashed ? 1.5 : 1.8,
+                width: s.dashed ? Math.max(1.2, baseStroke - 0.1) : baseStroke,
                 dash: s.dashed ? [5, 3] : undefined,
                 spanGaps: false,
                 points: { show: false },
             });
         }
     } else {
-        // Fill is rendered via Dual-Solid Split-Band in drawAxes so neither series hides the other
+        // Smooth vertical gradients & monotone curves are rendered in drawAxes for smooth overlap;
+        // keeping series registered preserves auto-scaling, hover tooltips, cursor dots, and drag-zoom.
         series.push({
             label: 'Inbound',
             stroke: pal.inStroke,
-            width: 2,
+            width: baseStroke,
+            paths: () => null,
             spanGaps: false,
             points: { show: false },
         });
         series.push({
             label: 'Outbound',
             stroke: pal.outStroke,
-            width: 2,
+            width: baseStroke,
+            paths: () => null,
             spanGaps: false,
             points: { show: false },
         });
@@ -182,6 +225,15 @@ function buildOptions(width: number, height: number): uPlot.Options {
             y: {
                 auto: props.panel.yAxisMode !== 'capacity',
                 range: (_u, dataMin, dataMax) => {
+                    if (mirrored) {
+                        if (props.panel.yAxisMode === 'capacity' && props.panel.capacityBps > 0) {
+                            return [-props.panel.capacityBps, props.panel.capacityBps];
+                        }
+                        const top = Math.max(1_000_000, (dataMax && dataMax > 0 ? dataMax : 1_000_000) * 1.15);
+                        const maxOut = Math.abs(Math.min(0, dataMin || 0));
+                        const bottom = -Math.max(top * 0.25, maxOut * 1.15);
+                        return [bottom, top];
+                    }
                     if (props.panel.yAxisMode === 'capacity' && props.panel.capacityBps > 0) {
                         return [0, props.panel.capacityBps];
                     }
@@ -212,7 +264,7 @@ function buildOptions(width: number, height: number): uPlot.Options {
                 grid: { stroke: gridColor, width: 1 },
                 ticks: { show: false },
                 size: 48,
-                values: (_u, splits) => splits.map((v) => formatBps(v)),
+                values: (_u, splits) => splits.map((v) => formatBps(Math.abs(v))),
             },
         ],
         series,
@@ -254,16 +306,32 @@ function buildOptions(width: number, height: number): uPlot.Options {
                     ctx.rect(left, top, bWidth, bHeight);
                     ctx.clip();
 
-                    drawDualSolidBands(
+                    const activePal = resolveGraphPalette(
+                        props.colorPalette,
+                        props.theme === 'light',
+                        props.customInColor,
+                        props.customOutColor,
+                    );
+
+                    drawSmoothInOutGraph(
                         ctx,
                         ts.length,
                         inArr,
                         outArr,
                         (idx) => u.valToPos(ts[idx] ?? 0, 'x', true),
                         (bps) => u.valToPos(bps, 'y', true),
-                        dualSolidPalette(props.theme === 'light'),
-                        iStart,
-                        iEnd,
+                        activePal,
+                        {
+                            startIdx: iStart,
+                            endIdx: iEnd,
+                            graphStyle: props.graphStyle,
+                            curveMode: props.curveMode,
+                            lineWidth: props.lineWidth,
+                            pxRatio: uPlot.pxRatio || 1,
+                            plotLeft: left,
+                            plotRight: left + bWidth,
+                            zeroLineColor: props.theme === 'light' ? 'rgba(15, 23, 42, 0.28)' : 'rgba(148, 163, 184, 0.35)',
+                        },
                     );
 
                     ctx.restore();
@@ -316,14 +384,20 @@ function buildOptions(width: number, height: number): uPlot.Options {
                         ctx.restore();
                     }
 
-                    // 95th percentile dashed line (Single / Aggregate)
+                    // 95th percentile dashed line (Single / Aggregate, soft non-neon rose)
                     if (!props.panel.overlaySeries && props.panel.show95th && props.panel.stats) {
                         const p95 = props.panel.stats.in.p95;
                         const yPos = Math.round(u.valToPos(p95, 'y', true)) + 0.5;
                         if (yPos >= top && yPos <= top + bHeight) {
+                            const activePal = resolveGraphPalette(
+                                props.colorPalette,
+                                props.theme === 'light',
+                                props.customInColor,
+                                props.customOutColor,
+                            );
                             ctx.save();
-                            ctx.setLineDash([4, 3]);
-                            ctx.strokeStyle = '#ef4444';
+                            ctx.setLineDash([4, 4]);
+                            ctx.strokeStyle = hexToRgba(activePal.p95Stroke, 0.72);
                             ctx.lineWidth = 1;
                             ctx.beginPath();
                             ctx.moveTo(left, yPos);
@@ -346,7 +420,7 @@ function computeStructureKey(): string {
     const overlaySig = props.panel.overlaySeries
         ? props.panel.overlaySeries.map((s) => `${s.color}:${s.dashed ? 1 : 0}`).join(',')
         : 'std';
-    return `${props.theme}|${props.panel.type}|${props.panel.yAxisMode}|${props.panel.show95th ? 1 : 0}|${overlaySig}`;
+    return `${props.theme}|${props.colorPalette}|${props.customInColor ?? ''}|${props.customOutColor ?? ''}|${props.graphStyle}|${props.curveMode}|${props.lineWidth}|${props.panel.type}|${props.panel.yAxisMode}|${props.panel.show95th ? 1 : 0}|${overlaySig}`;
 }
 
 function mountPlot(): void {
@@ -396,7 +470,17 @@ watch(
 );
 
 watch(
-    () => [props.panel, props.theme, props.rangeLabel],
+    () => [
+        props.panel,
+        props.theme,
+        props.rangeLabel,
+        props.colorPalette,
+        props.customInColor,
+        props.customOutColor,
+        props.graphStyle,
+        props.curveMode,
+        props.lineWidth,
+    ],
     () => {
         const rangeChanged = props.rangeLabel !== lastRangeLabel;
         lastRangeLabel = props.rangeLabel;

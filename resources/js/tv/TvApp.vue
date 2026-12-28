@@ -410,6 +410,14 @@ async function handleExportPng(mode: 'copy' | 'save'): Promise<void> {
         props.bootstrap.theme,
         props.bootstrap.timezone,
         mode,
+        {
+            paletteId: prefs.value.colorPalette,
+            customInColor: prefs.value.customInColor,
+            customOutColor: prefs.value.customOutColor,
+            graphStyle: prefs.value.graphStyle,
+            curveMode: prefs.value.curveMode,
+            lineWidth: prefs.value.lineWidth,
+        },
     );
     flashHud(outcome === 'copied' ? 'Copied PNG to clipboard' : 'Saved PNG');
 }
@@ -721,6 +729,12 @@ onBeforeUnmount(() => {
                     :timezone="bootstrap.timezone"
                     :chart-height="resolvedGrid.chartHeight"
                     :allow-col-span="!resolvedGrid.isSlides && prefs.gridZoom === 0 && prefs.mode === 'auto'"
+                    :color-palette="prefs.colorPalette"
+                    :custom-in-color="prefs.customInColor"
+                    :custom-out-color="prefs.customOutColor"
+                    :graph-style="prefs.graphStyle"
+                    :curve-mode="prefs.curveMode"
+                    :line-width="prefs.lineWidth"
                     @contextmenu="openContextMenu"
                     @inspect="inspectPanel = $event"
                 />
@@ -784,12 +798,19 @@ onBeforeUnmount(() => {
             :token="bootstrap.token"
             :theme="bootstrap.theme"
             :timezone="bootstrap.timezone"
+            :color-palette="prefs.colorPalette"
+            :custom-in-color="prefs.customInColor"
+            :custom-out-color="prefs.customOutColor"
+            :graph-style="prefs.graphStyle"
+            :curve-mode="prefs.curveMode"
+            :line-width="prefs.lineWidth"
             @close="inspectPanel = null"
         />
 
         <DisplaySettingsDrawer
             :open="showDrawer"
             :prefs="prefs"
+            :theme="bootstrap.theme"
             :share-url="shareUrl"
             :has-multiple-dashboards="hasMultipleDashboards"
             :resolved-label="resolvedGrid.label"

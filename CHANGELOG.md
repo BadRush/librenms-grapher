@@ -5,6 +5,21 @@ All notable changes to **`badrush/librenms-grapher`** will be documented in this
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-28
+
+### Added
+- **Curated Non-Neon Graph Color Palettes & Custom Hex Picker**: Added 7 curated low-glare palettes (`Sage & Slate` default, `Nord Matte`, `Seafoam & Indigo`, `Eucalyptus & Sand`, `Steel & Terracotta`, `Olive & Lavender`, `Classic Vivid`) plus `Custom` IN/OUT hex color pickers tuned for both Dark NOC and Light themes.
+- **4 Graph Render Styles (`graphStyle`)**:
+  - `Smooth Gradient` (`gradient`, default): soft vertical gradient fade on both IN & OUT with zero vertical crossover walls.
+  - `Classic (OUT Line)` (`in-fill-out-line`): soft vertical gradient fade on IN with a crisp line-only OUT curve (zero fill overlap).
+  - `Mirrored (Up/Down)` (`mirrored`): IN fills upward above `0`, OUT fills downward below `0` with positive absolute Y-axis labels and a crisp `0` baseline.
+  - `Lines Only` (`lines`): crisp IN & OUT lines with zero fill.
+- **Curve & Line Width Controls**: Added `Smooth Curve` (monotone-clamped cubic spline, default) vs `Linear Curve` and 3 line thickness presets (`Thin`, `Normal`, `Bold`).
+- **Full Persistence & Overrides**: Palette, Graph Style, Curve, and Line Width are persisted per-dashboard in Builder **Display Settings** (via migration `2026_12_28_000004_add_graph_palette_to_dashboards.php` with graceful fallback if unmigrated), live-adjustable in the TV **Display Settings Drawer** (`s` / `,`) with reboot-safe `?palette=&style=&curve=&line=` URL params, and supported on server `.png` endpoints (`/grapher/tv/{slug}.png` & `/panel/{id}.png`).
+
+### Changed
+- **Smooth Overlapping IN/OUT Gradient Rendering**: Replaced flat split-band fills with soft vertical gradient overlays (`~38% → 5%` Dark / `~30% → 4%` Light) + monotone-clamped cubic strokes and muted `95th` dashed lines across `TimeSeriesChart.vue`, `pngExport.ts`, and `GdPngRenderer.php` — eliminating harsh vertical stripe transitions when IN and OUT series cross over.
+
 ## [0.2.1] - 2026-12-14
 
 ### Changed

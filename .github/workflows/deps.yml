@@ -1,0 +1,97 @@
+name: Dependency & Security Badges
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'composer.json'
+      - 'composer.lock'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/deps.yml'
+      - '.github/scripts/generate-dep-badges.mjs'
+  schedule:
+    # Weekly on Monday at 02:00 UTC (09:00 WIB)
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dep-badges-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update-badges:
+    name: Audit Composer & npm Dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4 & Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: gd, pdo_sqlite, json
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Composer & npm dependencies
+        run: |
+          composer install --no-interaction --prefer-dist
+          npm ci
+
+      - name: Collect Composer & npm outdated/audit JSON
+        run: |
+          mkdir -p /tmp/dep-audit
+          composer outdated --direct --format=json > /tmp/dep-audit/composer-outdated.json || true
+          composer audit --format=json --abandoned=report > /tmp/dep-audit/composer-audit.json || true
+          npm outdated --json > /tmp/dep-audit/npm-outdated.json || true
+          npm audit --json > /tmp/dep-audit/npm-audit.json || true
+
+      - name: Generate Shields.io Endpoint JSON & Job Summary
+        run: |
+          node .github/scripts/generate-dep-badges.mjs \
+            --composer-outdated=/tmp/dep-audit/composer-outdated.json \
+            --composer-audit=/tmp/dep-audit/composer-audit.json \
+            --npm-outdated=/tmp/dep-audit/npm-outdated.json \
+            --npm-audit=/tmp/dep-audit/npm-audit.json \
+            --out-dir=/tmp/dep-badges \
+            --summary="$GITHUB_STEP_SUMMARY"
+
+      - name: Publish JSON badges to orphan badges branch
+        run: |
+          rm -rf /tmp/badges-repo
+          mkdir -p /tmp/badges-repo
+          cd /tmp/badges-repo
+          git init
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          if git ls-remote --exit-code --heads origin badges >/dev/null 2>&1; then
+            git fetch --depth=1 origin badges
+            git checkout -B badges FETCH_HEAD
+          else
+            git checkout --orphan badges
+          fi
+
+          cp /tmp/dep-badges/*.json .
+          git add composer-deps.json npm-deps.json security-audit.json
+
+          if git diff --cached --quiet; then
+            echo "No badge changes to publish."
+            exit 0
+          fi
+
+          git commit -m "chore(badges): update dependency and security badges"
+          git push origin HEAD:refs/heads/badges
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

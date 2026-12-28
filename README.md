@@ -1,8 +1,16 @@
 # LibreNMS Grapher — Custom NOC TV Traffic Dashboard Plugin
 
 [![CI](https://github.com/BadRush/librenms-grapher/actions/workflows/ci.yml/badge.svg)](https://github.com/BadRush/librenms-grapher/actions/workflows/ci.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/BadRush/librenms-grapher?label=Release)](https://github.com/BadRush/librenms-grapher/releases)
 [![Packagist Version](https://img.shields.io/packagist/v/badrush/librenms-grapher?label=Packagist)](https://packagist.org/packages/badrush/librenms-grapher)
-[![PHP Version](https://img.shields.io/badge/PHP-%5E8.4%20%7C%208.5-777BB4?logo=php&logoColor=white)](https://www.php.net/)
+[![Commits Since Release](https://img.shields.io/github/commits-since/BadRush/librenms-grapher/latest)](https://github.com/BadRush/librenms-grapher/commits/main)
+[![Packagist Downloads](https://img.shields.io/packagist/dt/badrush/librenms-grapher?label=Downloads)](https://packagist.org/packages/badrush/librenms-grapher)
+[![Last Commit](https://img.shields.io/github/last-commit/BadRush/librenms-grapher)](https://github.com/BadRush/librenms-grapher/commits/main)
+
+[![Composer Deps](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BadRush/librenms-grapher/badges/composer-deps.json)](https://github.com/BadRush/librenms-grapher/actions/workflows/deps.yml)
+[![npm Deps](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BadRush/librenms-grapher/badges/npm-deps.json)](https://github.com/BadRush/librenms-grapher/actions/workflows/deps.yml)
+[![Security Audit](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BadRush/librenms-grapher/badges/security-audit.json)](https://github.com/BadRush/librenms-grapher/actions/workflows/deps.yml)
+[![PHP Version](https://img.shields.io/packagist/php-v/badrush/librenms-grapher?logo=php&logoColor=white&color=777BB4)](https://packagist.org/packages/badrush/librenms-grapher)
 [![LibreNMS](https://img.shields.io/badge/LibreNMS-26.x%2B%20Plugin%20v2-38bdf8)](https://docs.librenms.org/Extensions/Plugin-System/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](./LICENSE)
 

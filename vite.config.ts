@@ -8,7 +8,7 @@ export default defineConfig({
     base: '/grapher/assets/',
     resolve: {
         alias: {
-            '@': resolve(__dirname, 'resources/js'),
+            '@': resolve(import.meta.dirname, 'resources/js'),
         },
     },
     build: {
@@ -17,8 +17,8 @@ export default defineConfig({
         manifest: true,
         rollupOptions: {
             input: {
-                tv: resolve(__dirname, 'resources/js/tv/main.ts'),
-                builder: resolve(__dirname, 'resources/js/builder/main.ts'),
+                tv: resolve(import.meta.dirname, 'resources/js/tv/main.ts'),
+                builder: resolve(import.meta.dirname, 'resources/js/builder/main.ts'),
             },
             output: {
                 entryFileNames: '[name]-[hash].js',

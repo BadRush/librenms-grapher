@@ -1,34 +1,34 @@
 {
-  "_format-DXa4OiXo.js": {
-    "file": "chunks/format-DXa4OiXo.js",
+  "_format-Dy7s3Zm7.js": {
+    "file": "chunks/format-Dy7s3Zm7.js",
     "name": "format",
     "css": [
-      "assets/format-DfEicAIl.css"
+      "assets/format-bVqqjqRf.css"
     ]
   },
-  "_format-DfEicAIl.css": {
-    "file": "assets/format-DfEicAIl.css",
-    "src": "_format-DfEicAIl.css"
+  "_format-bVqqjqRf.css": {
+    "file": "assets/format-bVqqjqRf.css",
+    "src": "_format-bVqqjqRf.css"
   },
   "resources/js/builder/main.ts": {
-    "file": "builder-dCaqazcb.js",
+    "file": "builder-ByIRAawf.js",
     "name": "builder",
     "src": "resources/js/builder/main.ts",
     "isEntry": true,
     "imports": [
-      "_format-DXa4OiXo.js"
+      "_format-Dy7s3Zm7.js"
     ]
   },
   "resources/js/tv/main.ts": {
-    "file": "tv-BKfJpvjH.js",
+    "file": "tv-C85nK5gj.js",
     "name": "tv",
     "src": "resources/js/tv/main.ts",
     "isEntry": true,
     "imports": [
-      "_format-DXa4OiXo.js"
+      "_format-Dy7s3Zm7.js"
     ],
     "css": [
-      "assets/tv-D1GxaB_c.css"
+      "assets/tv-CnsZ1jie.css"
     ]
   }
 }

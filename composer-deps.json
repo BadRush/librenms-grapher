@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "label": "Composer Deps",
+  "message": "5 outdated",
+  "color": "yellow",
+  "cacheSeconds": 3600
+}

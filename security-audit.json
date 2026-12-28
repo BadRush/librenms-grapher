@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "label": "Security Audit",
+  "message": "12 high/critical",
+  "color": "red",
+  "cacheSeconds": 3600
+}

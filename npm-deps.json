@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "label": "npm Deps",
+  "message": "9 outdated (7 major)",
+  "color": "orange",
+  "cacheSeconds": 3600
+}
